@@ -30,10 +30,9 @@ Version 0.2.0 built on 30 November 2026 with 16 tests passing, zero failures/err
 | Huỳnh Lê Huy Hiển | 523K0039 | UC5, UC7 |
 | Châu Gia Huy | 523K0041 | UC10, UC16 |
 
-Implementation and preparation are AI-assisted. Assigned ownership is not a claim of personal commits, hours or signatures. See `saigonbite/docs/AI-USAGE.md`.
 
 ## Release and submission status
 
-Local version: 0.2.0. Repository: https://github.com/hauune/Team08-SaigonBite. Release: https://github.com/hauune/Team08-SaigonBite/releases/tag/v0.2.0. eLearning submission will be performed by the student. Verify the remote release page for publication status. A local file does not establish official submission.
+Local version: 0.2.0. Repository: https://github.com/hauune/Team08-SaigonBite. Release: https://github.com/hauune/Team08-SaigonBite/releases/tag/v0.2.0.
 
 The final report and presentation must reflect the current implementation and documented limits. Registration, saved addresses, complaint/partial refunds and additional administrative maintenance are outside the executable prototype.
