@@ -1,0 +1,53 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC14 implementation interaction catalogue operation
+actor "Menu Administrator" as A
+boundary "home / quote / report template" as V
+control DemoController as C
+control DemoService as S
+participant Store as T
+database SQLite as DB
+A -> V: enter request and submit
+V -> C: protected request; mutations use POST + CSRF
+C -> S: brand / item
+S -> T: read or write callback
+T -> DB: open connection; foreign_keys ON
+T -> DB: BEGIN IMMEDIATE
+S -> DB: read active account and scoped record
+S -> DB: find operation_results by account and request ID
+alt saved result with matching binding
+DB --> S: previous success
+else new permitted request
+S -> DB: read current business records and versions
+S -> S: validate UC14 rules
+S -> DB: apply all related writes
+S -> DB: save history / audit / request result as applicable
+end
+alt all checks and writes succeed
+T -> DB: COMMIT
+else validation or database exception
+T -> DB: ROLLBACK
+end
+DB --> T: result
+T --> S: callback result or refusal
+S --> C: result
+C --> V: redirect / view / CSV response
+V --> A: current authorized display
+note over C,DB
+Methods are grouped for readability.
+Catalogue permission; normalized unique names including archived records; positive price; fixed item brand; active hubs; active target and version.
+Quoted-data and actor checks occur before protected changes.
+end note
+
+legend bottom
+Assigned ownership: 523K0038
+AI-assisted model for team review
+endlegend
+@enduml

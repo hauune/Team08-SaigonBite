@@ -1,0 +1,137 @@
+@startuml
+title UC3 — Place an Order\nSequence F2: Calculate price and check eligibility
+
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 240
+skinparam sequence {
+  ParticipantBackgroundColor #EDF6F4
+  ParticipantBorderColor #326963
+  LifeLineBorderColor #326963
+  ArrowColor #326963
+}
+hide footbox
+autonumber
+
+control "CheckoutService" as Checkout
+control "DistanceService" as Distance
+control "HubCapacityService" as Capacity
+participant "HubRepository" as Hubs
+participant "OrderRepository" as Orders
+control "VoucherService" as Vouchers
+participant "VoucherRepository" as VoucherData
+control "PricingService" as Pricing
+
+note over Checkout, Pricing
+  Continuation of F1 inside createQuotation(customerId, request).
+  Customer, hub and requested offerings have passed F1 validation.
+  Prices and eligibility facts come from server-read records.
+end note
+
+Checkout -> Checkout : Build QuotedItem values from current catalogue facts;\ncalculate foodSubtotal = sum of quoted line subtotals
+Checkout -> Distance : calculateKm(hubLocation, destinationLocation)
+Distance --> Checkout : deliveryDistanceKm
+
+break Unrounded deliveryDistanceKm > 7
+  note over Checkout
+    Return distance error to F1.
+    Do not create a usable quotation.
+  end note
+end
+
+Checkout -> Capacity : getWorkload(hubId)
+Capacity -> Hubs : findById(hubId)
+Hubs --> Capacity : Optional<Hub>
+
+break Hub missing, inactive or capacity <= 0
+  Capacity --> Checkout : Hub unavailable or invalid-capacity error
+  note over Checkout
+    Return eligibility error to F1.
+  end note
+end
+
+Capacity -> Orders : countActiveByHub(hubId)
+Orders --> Capacity : activeOrderCount
+Capacity -> Capacity : Construct HubWorkload using unrounded utilisation\nand classify QUIET, NORMAL or FULL
+Capacity --> Checkout : workload: HubWorkload
+Checkout -> Checkout : workload.canAcceptOrder()
+
+break activeOrderCount >= capacity
+  note over Checkout
+    Return full-hub error to F1.
+    No capacity is reserved.
+  end note
+end
+
+alt Voucher code supplied
+  Checkout -> Vouchers : validateVoucher(code, customerId, foodSubtotal, time)
+  Vouchers -> VoucherData : findByCode(code)
+  VoucherData --> Vouchers : Optional<Voucher>
+
+  alt Voucher exists and passes status, validity and minimum-subtotal checks
+    Vouchers -> VoucherData : countConsumedUsages(voucherId)
+    VoucherData --> Vouchers : consumedUsageCount
+    Vouchers -> Vouchers : Compare consumedUsageCount with usageLimit
+    Vouchers --> Checkout : VoucherEligibility with identity/type/value\nor usage-limit failure reason
+  else Voucher missing or another voucher check fails
+    Vouchers --> Checkout : Ineligible VoucherEligibility with reason
+  end
+
+  break VoucherEligibility.eligible is false
+    note over Checkout
+      Return voucher error to F1.
+      Customer must correct or remove the entered code.
+    end note
+  end
+else No voucher code supplied
+  Checkout -> Checkout : Set voucherEligible = false;\nvoucher identity, type and value absent
+end
+
+Checkout -> Checkout : Determine quietEligible using workload.isQuiet();\nconstruct PricingInput from validated server facts
+Checkout -> Pricing : calculatePrice(input: PricingInput)
+Pricing -> Pricing : Calculate delivery fee; calculate 10% quiet discount\nwhen eligible; apply eligible voucher to remaining food subtotal
+
+note right of Pricing
+  Delivery fee: 15,000 VND up to 2 km;
+  then 5,000 VND per additional km or part.
+  Use unrounded distance for eligibility and fee bands.
+
+  Round percentage discounts to whole VND
+  using HALF_UP before capping each discount.
+  Combined food discounts cannot exceed foodSubtotal.
+  Delivery fee is not discounted.
+end note
+
+Pricing --> Checkout : PriceBreakdown
+
+note over Checkout, Pricing
+  Return to F1 with QuotedItem values, PriceBreakdown
+  and the eligible voucher ID, if any.
+
+  totalAmount = foodSubtotal - quietDiscountAmount
+  - voucherDiscountAmount + deliveryFee.
+end note
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  F2 expands the interaction reference in F1; it is not a new public endpoint.
+  Self-messages describe internal work, not additional public service methods.
+  Calls to HubWorkload operations are shown within CheckoutService for brevity.
+  A triggered break ends F2 and returns its error to F1.
+
+  Active orders: PLACED, CONFIRMED, PREPARING and READY.
+  Quiet: activeOrderCount / capacity < 0.40 using decimal arithmetic.
+  Full: activeOrderCount >= capacity. Remaining cases are NORMAL.
+  Voucher minimum compares foodSubtotal before the quiet discount.
+  Count each historical Order + Voucher pair once, including removed usage.
+
+  Repository or calculation failures propagate to F1 as quotation errors.
+  These checks reserve neither capacity nor voucher allowance.
+  Acceptance repeats final checks under transaction concurrency protection.
+endlegend
+@enduml

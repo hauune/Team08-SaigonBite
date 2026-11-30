@@ -1,0 +1,5 @@
+target/
+data/
+.tools/
+*.log
+.vscode/*.log

@@ -1,0 +1,45 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC5 Edit or Cancel an Order activity
+|Customer|
+start
+:Select own order and review current\nstatus;
+|Customer|
+:Choose Edit or Cancel while Placed;
+|Customer|
+:Edit details and obtain new quotation, or\nreview cancellation;
+|Customer|
+:Confirm proposed revision or cancellation\nreason;
+|SaigonBite System|
+:Check owner, Placed status and reviewed\nversion;
+|SaigonBite System|
+:Reprice edits excluding the order from\nworkload;
+|SaigonBite System|
+if (Checks pass and save succeeds?) then (yes)
+else (no)
+:Explain refusal, conflict or save error;
+:Rollback changes; preserve earlier facts;
+stop
+endif
+:Save revision or cancellation, history and\nany prepaid refund request;
+|SaigonBite System|
+:Display saved order and payment or refund\nstatus;
+stop
+note right
+Alternatives: Wrong owner; kitchen already decided; stale
+version; invalid revision; changed prepaid total; abandon;
+duplicate replay; save error
+end note
+
+legend bottom
+Assigned ownership: 523K0039
+AI-assisted model for team review
+endlegend
+@enduml

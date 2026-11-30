@@ -1,0 +1,153 @@
+@startuml
+title UC14 — Manage Brands and Menu Items\nSequence 1: Create, update or archive a brand
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+ ParticipantBackgroundColor #EDF6F4
+ ParticipantBorderColor #326963
+ LifeLineBorderColor #326963
+ ArrowColor #326963
+}
+hide footbox
+autonumber
+
+control "BrandController" as Controller
+control "BrandManagementService" as Service
+participant "CatalogueOperationAttemptRepository" as Attempts
+participant "BrandRepository" as Brands
+participant "MenuItemRepository" as Items
+participant "AuditEntryRepository" as Audit
+
+note over Controller, Audit
+ Entry: administrator submits a brand form or confirms the archival warning.
+ Archive warning lists the currently affected menu items.
+ Controller resolves accountId from the authenticated session.
+ Viewing/searching or abandoning a form submits no mutation.
+end note
+
+Controller -> Service : submitOperation(accountId, request: BrandOperationRequest)
+Service -> Service : Begin protected write transaction;\nrecheck active account and menu-management permission
+
+break Permission denied
+ Service -> Service : Roll back
+ Service --> Controller : Operation refused
+end
+
+Service -> Attempts : findSuccessful(accountId, request.requestId)
+Attempts --> Service : Optional stored operation binding and result
+
+alt Saved successful operation exists
+ alt Binding matches BRAND, operation, target and original payload
+  Service -> Service : End transaction without writes
+  Service -> Brands : findById(savedResult.brandId)
+  Brands --> Service : Current brand details/status
+  Service --> Controller : Original BrandOperationResult plus current details
+ else Request ID reused for another payload
+  Service -> Service : Roll back
+  Service --> Controller : Request conflict
+ end
+
+else No saved success
+ Service -> Service : Validate operation-specific request fields
+
+ opt UPDATE or ARCHIVE
+  Service -> Brands : findById(request.brandId)
+  Brands --> Service : Optional<Brand>
+  Service -> Service : Require existing ACTIVE brand and matching reviewedVersion
+ end
+
+ break Invalid fields, missing/archived target or stale version
+  Service -> Service : Roll back
+  Service --> Controller : Explain validation/state/version error; retain valid entries
+ end
+
+ alt CREATE or UPDATE
+  Service -> Service : Trim name; require non-empty name; derive nameKey
+  Service -> Brands : findByNameKey(nameKey)
+  Brands --> Service : Optional<Brand>, including archived records
+  Service -> Service : For UPDATE, exclude the same brand ID from duplicate detection
+ else ARCHIVE
+  Service -> Items : findByBrandId(brand.brandId)
+  Items --> Service : Current child items with status and version
+  Service -> Service : Select ACTIVE child items for cascading archival
+ end
+
+ break CREATE/UPDATE name is empty or conflicts with another active/archived brand
+  Service -> Service : Roll back
+  Service --> Controller : Name validation error; retain valid form entries
+ end
+
+ alt All operation writes and commit complete successfully
+  alt CREATE
+   Service -> Service : Brand.create(name, description)
+   Service -> Brands : save(brand)
+   Brands --> Service : Brand with generated ID; ACTIVE, version 0
+
+  else UPDATE
+   Service -> Service : brand.revise(name, description)
+   Service -> Brands : saveIfVersionMatches(brand, request.reviewedVersion)
+   Brands --> Service : true; brand.version incremented once
+
+  else ARCHIVE
+   Service -> Service : brand.archive()
+   Service -> Brands : saveIfVersionMatches(brand, request.reviewedVersion)
+   Brands --> Service : true; brand.version incremented once
+   loop Each currently ACTIVE child item
+    Service -> Service : item.archive()
+    Service -> Items : saveIfVersionMatches(item, loadedItemVersion)
+    Items --> Service : true; item.version incremented once
+   end
+  end
+
+  loop Brand audit entry and each affected child-item entry
+   Service -> Audit : save(entry)
+   Audit --> Service : Saved
+  end
+  Service -> Service : Build BrandOperationResult with saved status/version,\ncompletion time and affectedItemCount
+  Service -> Attempts : saveSuccessful(accountId, request.requestId, binding, result)
+  Attempts --> Service : Saved
+  Service -> Service : Commit transaction
+  Service -> Brands : findById(result.brandId)
+  Brands --> Service : Current brand details/status
+  Service --> Controller : BrandOperationResult plus current details
+
+ else Conditional save fails, unique-name constraint fails or another transaction step fails
+  Service -> Service : Skip remaining writes; roll back; discard modified objects
+  Service --> Controller : Explain name/version conflict or saving error;\nunchanged saving-error retry uses the same requestId
+ end
+end
+
+legend bottom
+ Assigned owner: Nguyễn Trung Hậu — 523K0038
+ AI-assisted design draft for team review.
+
+ The archive warning is advisory; target and child records are reloaded when saving.
+ Each cascade occurs under one write transaction, preventing concurrent item creation
+ or editing from escaping the active-brand checks.
+ Child items already ARCHIVED are preserved without another version increment.
+ affectedItemCount is zero for CREATE/UPDATE and counts newly archived items for ARCHIVE.
+
+ Enforce normalised-name uniqueness in storage, including archived brands.
+ Archival preserves menu records, hub offerings and historical order references.
+ Orderability requires active brand/item/hub and available offering;
+ the cascade need not delete or rewrite hub offerings.
+ Existing orders are not cancelled and accepted prices do not change.
+
+ Commit brand changes, child changes, affected versions, audit and retry result together.
+ On a failed transaction step, skip later writes and roll back everything.
+ Pre-commit read failures also abort the transaction.
+ After commit, failure to reload details does not undo success;
+ show that the operation was saved and offer to reload its current details.
+ Original saved result and current status are labelled separately.
+
+ Retry binding includes account, entity type BRAND, operation, target,
+ reviewed version and original submitted details.
+ CREATE retries return the original generated brand ID.
+ Recheck permission before returning any saved result.
+ Revised submissions use a new requestId; unchanged retries reuse the original.
+endlegend
+@enduml

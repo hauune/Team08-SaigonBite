@@ -1,0 +1,134 @@
+@startuml
+title UC14 — Manage Brands and Menu Items\nDesign A: Application layers and persistence collaborators
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+ FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+package "View" {
+ class "Catalogue management pages" as Pages <<boundary>> {
+  brands.html / brand-form.html
+  menu-items.html / menu-item-form.html
+  catalogue-archive.html
+ }
+}
+package "Controller" {
+ class BrandController <<controller>> {
+  +search(searchText: String, status: CatalogueStatus): String
+  +showBrand(brandId: Long): String
+  +prepare(operation: CatalogueOperation, brandId: Long): String
+  +submit(request: BrandOperationRequest): String
+ }
+ class MenuItemController <<controller>> {
+  +search(searchText: String, brandId: Long, status: CatalogueStatus): String
+  +showItem(itemId: Long): String
+  +prepare(operation: CatalogueOperation, itemId: Long): String
+  +submit(request: ItemOperationRequest): String
+ }
+}
+package "Domain and services" {
+ class BrandManagementService <<service>> {
+  +searchBrands(accountId: Long, searchText: String, status: CatalogueStatus): List<BrandSummary>
+  +getBrand(accountId: Long, brandId: Long): BrandDetails
+  +prepareOperation(accountId: Long, operation: CatalogueOperation, brandId: Long): BrandOperationForm
+  +submitOperation(accountId: Long, request: BrandOperationRequest): BrandOperationResult
+ }
+ class MenuItemManagementService <<service>> {
+  +searchItems(accountId: Long, searchText: String, brandId: Long, status: CatalogueStatus): List<MenuItemSummary>
+  +getItem(accountId: Long, itemId: Long): MenuItemDetails
+  +prepareOperation(accountId: Long, operation: CatalogueOperation, itemId: Long): ItemOperationForm
+  +submitOperation(accountId: Long, request: ItemOperationRequest): ItemOperationResult
+ }
+}
+package "Data access" {
+ interface BrandRepository {
+  +findById(brandId: Long): Optional<Brand>
+  +findByNameKey(nameKey: String): Optional<Brand>
+  +save(brand: Brand): Brand
+  +saveIfVersionMatches(brand: Brand, expectedVersion: long): boolean
+ }
+ interface MenuItemRepository {
+  +findById(itemId: Long): Optional<MenuItem>
+  +findByBrandId(brandId: Long): List<MenuItem>
+  +findByBrandAndNameKey(brandId: Long, nameKey: String): Optional<MenuItem>
+  +save(item: MenuItem): MenuItem
+  +saveIfVersionMatches(item: MenuItem, expectedVersion: long): boolean
+ }
+ interface HubOfferingRepository {
+  +findByItemId(itemId: Long): List<HubOffering>
+  +saveAll(offerings: List<HubOffering>): void
+ }
+ interface HubRepository <<partial>> {
+  +findById(hubId: Long): Optional<Hub>
+  +findActive(): List<Hub>
+ }
+}
+
+Pages ..> BrandController
+Pages ..> MenuItemController
+BrandController ..> BrandManagementService
+MenuItemController ..> MenuItemManagementService
+BrandManagementService ..> BrandRepository
+BrandManagementService ..> MenuItemRepository : cascade archival
+MenuItemManagementService ..> BrandRepository
+MenuItemManagementService ..> MenuItemRepository
+MenuItemManagementService ..> HubOfferingRepository
+MenuItemManagementService ..> HubRepository
+
+note right of BrandManagementService
+  Check menu-management permission on every request.
+  Names must be non-empty and unique, including archived brands.
+  Compare names ignoring case and surrounding spaces.
+  Update excludes the target itself from the duplicate check.
+
+  Update/archive require an existing ACTIVE brand and reviewed version.
+  Archive the brand and all its active menu items atomically.
+  Archived records remain viewable; no edit or restore.
+end note
+
+note right of MenuItemManagementService
+  Require name, description and positive price.
+  Item name is unique within its brand, including archived items.
+  One item price applies across hubs; an update cannot change its brand.
+  Create requires an active brand and at least one active hub.
+  New or newly enabled offerings require active hubs.
+
+  Item and brand must be active for editing.
+  Item archival blocks new ordering at every hub.
+  Retain historical order-line references and accepted prices.
+end note
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  CatalogueOperation: CREATE, UPDATE, ARCHIVE.
+  CatalogueStatus: ACTIVE, ARCHIVED; absent search status means all statuses.
+  Controller obtains accountId from the signed-in session.
+  String results identify Thymeleaf views or redirects.
+  CREATE omits target ID and reviewed version; ARCHIVE uses a confirmation page.
+
+  Partial overview: request/result structures and entity operations appear in Design B.
+  Repository methods shown are selected operations; searches use shared query methods.
+  Account access, audit and operation-result repositories are additional collaborators.
+  Conditional saves increment the affected entity version once.
+  Item version also guards changes to its hub-offering aggregate.
+  Separate kitchen availability updates must follow the same concurrency rule.
+
+  Recheck current permission before replaying a saved successful request.
+  Check saved success before uniqueness, active-state and version checks.
+  Save entity changes, affected versions, audit and retry result in one transaction.
+  Enforce normalised-name uniqueness and one offering per Hub + MenuItem pair.
+  Archival never cancels existing orders or deletes historical references.
+endlegend
+@enduml

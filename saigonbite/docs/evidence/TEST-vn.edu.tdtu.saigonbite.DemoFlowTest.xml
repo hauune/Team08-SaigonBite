@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="vn.edu.tdtu.saigonbite.DemoFlowTest" time="4.101" tests="11" errors="0" skipped="0" failures="0" flakes="0">
+  <testcase name="failedAcceptanceRollsBackEveryBusinessWrite" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.334" />
+  <testcase name="staleEditAndDifferentPrepaidTotalCannotSave" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.367" />
+  <testcase name="invalidPaymentAndDistanceAreRefused" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.298" />
+  <testcase name="checkoutIsIdempotentAndOwned" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.31" />
+  <testcase name="district7KitchenIsAddedToExistingDatabaseAndStaysHubScoped" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.51" />
+  <testcase name="successfulCodDeliveryCollectsExactlyOnce" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.376" />
+  <testcase name="prepaidCancellationCreatesOnlyOneRefundAndCompletionCannotRepeat" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.356" />
+  <testcase name="unreachableFailureNeedsTimeSpan" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.402" />
+  <testcase name="concurrentCapacityLimitAllowsOneLastOrder" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.417" />
+  <testcase name="archivedBrandBlocksNewOrderingAndPreservesExistingOrder" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.379" />
+  <testcase name="reportIsOwnedFrozenAndHasNADenominators" classname="vn.edu.tdtu.saigonbite.DemoFlowTest" time="0.341" />
+</testsuite>

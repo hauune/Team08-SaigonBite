@@ -1,0 +1,175 @@
+@startuml
+title UC10 — Deliver an Order\nSequence 2: Record the delivery outcome
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+ ParticipantBackgroundColor #EDF6F4
+ ParticipantBorderColor #326963
+ LifeLineBorderColor #326963
+ ArrowColor #326963
+}
+hide footbox
+autonumber
+
+control "DeliveryController" as Controller
+control "DeliveryService" as Service
+participant "ShipperRepository" as Shippers
+participant "DeliveryJobRepository" as Jobs
+participant "OrderRepository" as Orders
+participant "DeliveryActionAttemptRepository" as Attempts
+control "DeliveryFailurePolicy" as Policy
+participant "ContactAttemptRepository" as Contacts
+participant "PaymentRepository" as Payments
+participant "CODCashCollectionRepository" as Cash
+participant "OrderHistoryRepository" as History
+participant "AuditEntryRepository" as Audit
+
+note over Controller, Audit
+ Entry: assigned shipper submits DELIVERED or FAILED after pickup.
+ Controller resolves accountId from the authenticated session.
+ Request carries jobId, both reviewed versions, outcome, applicable fields and requestId.
+end note
+
+Controller -> Service : recordOutcome(accountId, request: DeliveryOutcomeRequest)
+Service -> Service : Begin protected write transaction; recheck active Shipper access
+Service -> Shippers : findByAccountId(accountId)
+Shippers --> Service : Optional<Shipper>
+Service -> Jobs : findById(request.jobId)
+Jobs --> Service : Optional<DeliveryJob>
+
+break Access invalid, shipper inactive, job missing or assigned to another shipper
+ Service -> Service : Roll back
+ Service --> Controller : Access error; no changes
+end
+
+Service -> Orders : findById(job.orderId)
+Orders --> Service : Optional<Order>
+
+break Order missing or job/order link inconsistent
+ Service -> Service : Roll back
+ Service --> Controller : Delivery integrity error
+end
+
+Service -> Attempts : findSuccessful(accountId, request.requestId)
+Attempts --> Service : Optional stored action binding and result
+
+alt Successful action already exists
+ alt Binding matches OUTCOME, job, both reviewed versions and original outcome fields
+  Service -> Service : End transaction without writes
+  Service --> Controller : Original DeliveryActionResult; no duplicate collection
+ else Request ID reused for another payload
+  Service -> Service : Roll back
+  Service --> Controller : Request conflict
+ end
+
+else No successful result
+ Service -> Service : Validate outcome fields; require job IN_TRANSIT, Order PICKED_UP\nand matching reviewed versions; capture server outcomeTime >= pickedUpAt
+
+ break Invalid fields, state/version conflict or invalid timestamp chronology
+  Service -> Service : Roll back
+  Service --> Controller : Validation/state/version error; reload if needed
+ end
+
+ Service -> Payments : findByOrderId(order.orderId)
+ Payments --> Service : Optional<Payment>
+ Service -> Service : Verify payment/order link and amount;\nrequire PENDING COD or PAID online payment
+
+ break Payment missing or inconsistent
+  Service -> Service : Roll back
+  Service --> Controller : Payment integrity error; no outcome saved
+ end
+
+ alt Requested outcome is FAILED
+  Service -> Policy : checkFailure(job, request.failureReason, request.failureNotes, outcomeTime)
+  opt Reason is CUSTOMER_UNREACHABLE
+   Policy -> Contacts : findNonVoidedByJobId(job.jobId)
+   Contacts --> Policy : Stored non-voided contact attempts
+   Policy -> Policy : Filter unsuccessful attempts within pickup-to-outcome window;\nrequire at least three spanning at least ten minutes
+  end
+  Policy -> Policy : Validate permitted reason and explanatory notes
+  Policy --> Service : DeliveryFailureCheck
+
+ else Requested outcome is DELIVERED
+  Service -> Service : Require failure fields absent; COD collectedAmount = payment.amount;\nonline collectedAmount absent
+  opt Payment is COD
+   Service -> Cash : findByJobId(job.jobId)
+   Cash --> Service : Optional<CODCashCollection>
+   Service -> Service : Require no existing collection for this unfinished job
+  end
+ end
+
+ break Failure policy ineligible, collection fields invalid or collection already exists
+  Service -> Service : Roll back
+  Service --> Controller : Explain failure/collection error; no outcome saved
+ end
+
+alt All outcome writes and commit complete successfully
+ alt Requested outcome is FAILED
+  Service -> Service : job.fail(reason, notes, outcomeTime); order.markDeliveryFailed()
+ else Requested outcome is DELIVERED
+  Service -> Service : job.deliver(outcomeTime); order.markDelivered()
+ end
+
+ Service -> Jobs : saveIfVersionMatches(job, request.reviewedJobVersion)
+ Jobs --> Service : true; job.version incremented once
+ Service -> Orders : saveIfVersionMatches(order, request.reviewedOrderVersion)
+ Orders --> Service : true; order.version incremented once
+
+ opt Successful COD delivery
+  Service -> Service : payment.markCodPaid(outcomeTime)
+  Service -> Payments : save(order.orderId, payment)
+  Payments --> Service : Saved PAID payment
+  Service -> Service : CODCashCollection.collect(job, payment, outcomeTime)
+  Service -> Cash : save(collection)
+  Cash --> Service : Collection ID; custody HELD_BY_SHIPPER
+ end
+
+ Service -> Service : Construct PICKED_UP-to-DELIVERED or DELIVERY_FAILED history\nwith accountId, outcomeTime and applicable failure explanation
+ Service -> History : save(outcomeHistory)
+ History --> Service : Saved
+ Service -> Audit : save(outcomeAuditEntry)
+ Audit --> Service : Saved
+ Service -> Service : Build DeliveryActionResult with final states, both new versions,\noutcomeTime and optional cashCollectionId
+ Service -> Attempts : saveSuccessful(accountId, request.requestId, binding, result)
+ Attempts --> Service : Saved
+ Service -> Service : Commit transaction
+ Service --> Controller : DeliveryActionResult
+
+else Either version condition fails, another write fails or commit fails
+ Service -> Service : Skip remaining work; roll back; discard modified objects
+ Service --> Controller : Version conflict: reload; saving error: retry\nunchanged request with the same requestId
+end
+end
+
+legend bottom
+ Assigned owner: Châu Gia Huy — 523K0041
+ AI-assisted design draft for team review.
+
+ Controller renders the result/error on shipper delivery pages.
+ Recheck access and assignment before every saved-result lookup.
+ Match the complete original request binding before returning saved success.
+ A new request cannot replace a final DELIVERED or FAILED outcome.
+
+ All final reads and writes share one protected transaction connection,
+ including contact-attempt validation, payment and collection checks.
+ Success: job DELIVERED and Order DELIVERED.
+ Failure: job FAILED and Order DELIVERY_FAILED.
+ No automatic refund, reassignment or redelivery occurs.
+
+ Successful COD collects exactly the full accepted amount once.
+ Unique job and payment collection constraints prevent duplicate cash records.
+ Cash stays with the assigned shipper until a separate handover.
+ Online-paid and failed deliveries create no collection and leave Payment unchanged.
+ Preserve accepted item, price and delivery snapshots.
+
+ Any failed write/commit rolls back job, Order, versions, payment,
+ collection, history, audit and successful action result together.
+ Read failures also abort the request; later writes are skipped.
+ Contact recording/voiding remains a separate supporting function.
+ Unchanged retries reuse requestId; revised submissions use a new requestId.
+endlegend
+@enduml

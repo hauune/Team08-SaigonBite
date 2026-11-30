@@ -1,0 +1,178 @@
+@startuml
+title UC5 — Edit or Cancel an Order\nSequence 1: Quote and apply an order edit
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+ ParticipantBackgroundColor #EDF6F4
+ ParticipantBorderColor #326963
+ LifeLineBorderColor #326963
+ ArrowColor #326963
+}
+hide footbox
+autonumber
+
+control "OrderManagementController" as Controller
+control "OrderModificationService" as Service
+participant "OrderRepository" as Orders
+participant "PaymentRepository" as Payments
+participant "OrderEditQuotationRepository" as Quotes
+participant "VoucherRepository" as Vouchers
+participant "AuditEntryRepository" as Audit
+participant "OrderChangeAttemptRepository" as Attempts
+
+note over Controller, Attempts
+  Controller resolves customerId from the authenticated customer session.
+  Each group is a separate HTTP request. Responses go to the order pages.
+end note
+
+group Request 1 — Review a revised quotation
+ Controller -> Service : createEditQuotation(customerId, orderId, request)
+ Service -> Orders : findById(orderId)
+ Orders --> Service : Optional<Order> with lines and current version
+
+ alt Missing order, not owned, not PLACED or reviewedVersion is stale
+  Service --> Controller : Access, state or version error; reload order
+ else Owned PLACED order at reviewed version
+  Service -> Payments : findByOrderId(orderId)
+  Payments --> Service : Existing Payment
+
+  ref over Service
+    Reuse UC3 validation and pricing interactions.
+    Keep the original hub and payment method fixed.
+    Use getWorkloadForEdit(hubId, orderId) to exclude this order.
+    Validate items, delivery, voucher and current catalogue facts.
+  end ref
+
+  note right of Service
+    A previously consumed Order + Voucher pair
+    does not consume a second allowance when reused.
+    Recheck its status, validity and minimum subtotal.
+    A new pair must satisfy the current usage limit.
+  end note
+
+  alt Validation fails or online-paid revised total differs from payment.amount
+   Service --> Controller : Explain errors; retain valid form entries
+  else Valid revision and payment rules satisfied
+   Service -> Service : Construct owned OPEN OrderEditQuotation\nbound to orderId and reviewedVersion
+   Service -> Quotes : save(quotation)
+   Quotes --> Service : Saved
+   Service --> Controller : OrderEditQuotation for customer review
+  end
+ end
+end
+
+group Request 2 — Confirm the reviewed edit
+ Controller -> Service : updateOrder(customerId, request: UpdateOrderRequest)
+ Service -> Service : Begin protected write transaction
+ Service -> Orders : findById(request.orderId)
+ Orders --> Service : Optional<Order>
+
+ break Order missing or current customer access/ownership denied
+  Service -> Service : Roll back
+  Service --> Controller : Access error
+ end
+
+ Service -> Attempts : findSuccessful(customerId, request.requestId)
+ Attempts --> Service : Optional stored operation binding and result
+
+ alt Successful result already exists
+  alt Binding matches EDIT, orderId and editQuotationId
+   Service -> Service : End transaction without writes
+   Service --> Controller : Stored successful edit result; no repeat changes
+  else Request ID reused for another operation or payload
+   Service -> Service : Roll back
+   Service --> Controller : Request conflict
+  end
+
+ else No successful result
+  Service -> Quotes : findById(request.editQuotationId)
+  Quotes --> Service : Optional<OrderEditQuotation>
+
+  alt Quotation missing/not owned/not OPEN, wrong order, non-PLACED order or stale version
+   Service -> Service : Roll back
+   Service --> Controller : State/version error; reload and obtain a fresh quotation
+  else Owned OPEN quotation matches the current PLACED order version
+   Service -> Payments : findByOrderId(order.orderId)
+   Payments --> Service : Existing Payment
+
+   ref over Service
+     Repeat final catalogue, delivery, pricing and voucher checks
+     under transaction protection, excluding this order from workload.
+     Compare current facts and amounts with the reviewed quotation.
+     COD must be PENDING; online must be PAID with unchanged total.
+   end ref
+
+   alt Final checks fail or quoted facts changed
+    Service -> Service : quotation.invalidate()
+    Service -> Quotes : save(quotation)
+    Quotes --> Service : Saved
+    Service -> Service : Commit quotation invalidation only
+    Service --> Controller : Explain failure; request a fresh quotation
+
+   else All final checks pass
+    alt All edit writes and commit complete successfully
+     Service -> Service : order.applyEdit(quotation)
+     Service -> Orders : saveIfVersionMatches(order, quotation.reviewedVersion)
+     Orders --> Service : true; order.version incremented once
+
+     opt Payment method is COD
+      Service -> Service : payment.revisePendingCodAmount(order.totalAmount)
+      Service -> Payments : save(order.orderId, payment)
+      Payments --> Service : Saved Payment
+     end
+
+     Service -> Service : Reconcile applied voucher with reviewed quotation;\nretain historical usage and reuse existing pairs
+     loop Each new or changed VoucherUsage
+      Service -> Vouchers : saveUsage(usage)
+      Vouchers --> Service : Saved usage
+     end
+
+     Service -> Audit : save(editAuditEntry)
+     Audit --> Service : Saved
+     Service -> Service : quotation.markApplied(order.version, time)
+     Service -> Quotes : save(quotation)
+     Quotes --> Service : Saved
+     Service -> Service : Build OrderConfirmation from accepted revised order/payment
+     Service -> Attempts : saveSuccessful(customerId, request.requestId, binding, result)
+     Attempts --> Service : Saved
+     Service -> Service : Commit transaction
+     Service --> Controller : OrderConfirmation; order remains PLACED
+
+    else Conditional save returns false, another write fails or commit fails
+     Service -> Service : Skip remaining writes; roll back; discard modified objects
+     Service --> Controller : Version conflict: reload; saving error: retry\nunchanged request with the same requestId
+    end
+   end
+  end
+ end
+end
+
+legend bottom
+  Assigned owner: Huỳnh Lê Huy Hiển — 523K0039
+  AI-assisted design draft for team review.
+
+  Request 1 changes no Order, Payment or VoucherUsage.
+  Quotation reads/saves must detect concurrent order changes.
+  Request 2 rechecks version and state before changing business records.
+  All edit writes share one transaction connection.
+  The failure branch applies at the failing step; later writes are skipped.
+  Failed quotation storage/invalidation returns an error without partial changes.
+  Repository failures during reads also abort the current request.
+
+  Historical voucher usage consumes its allowance even when removed.
+  At most one usage is APPLIED; replacing a voucher removes the old application.
+  Reapplying an existing pair does not consume another allowance.
+  Editing keeps order identity, hub, placedAt and payment method unchanged.
+  No OrderStatusHistory is added because status remains PLACED.
+
+  OrderChangeAttemptRepository stores an immutable operation result,
+  uniquely keyed by customer + requestId and bound to operation/order/payload.
+  Its methods are shared by edit and cancellation sequences.
+  QuotedItem and PriceBreakdown values in responses are independent copies.
+  Unauthenticated requests are refused before service delegation.
+endlegend
+@enduml

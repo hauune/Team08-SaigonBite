@@ -1,0 +1,82 @@
+@startuml
+title UC3 — Place an Order\nDesign E2: Acceptance persistence interfaces
+
+left to right direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class CheckoutService <<reference>> {
+  +placeOrder(customerId: Long, request: PlaceOrderRequest): OrderConfirmation
+}
+
+interface OrderRepository {
+  +findById(orderId: Long): Optional<Order>
+  +countActiveByHub(hubId: Long): int
+  +save(order: Order): Order
+}
+
+interface PaymentRepository {
+  +save(orderId: Long, payment: Payment): Payment
+  +findByOrderId(orderId: Long): Optional<Payment>
+}
+
+interface VoucherRepository <<partial>> {
+  +saveUsage(usage: VoucherUsage): VoucherUsage
+}
+
+interface OrderHistoryRepository {
+  +save(entry: OrderStatusHistory): void
+}
+
+interface CheckoutQuotationRepository {
+  +findById(quotationId: UUID): Optional<CheckoutQuotation>
+  +save(quotation: CheckoutQuotation): void
+}
+
+interface CheckoutAttemptRepository {
+  +findAcceptedOrderId(customerId: Long, attemptId: UUID): Optional<Long>
+  +saveAccepted(customerId: Long, attemptId: UUID, orderId: Long): void
+}
+
+CheckoutService ..> OrderRepository
+CheckoutService ..> PaymentRepository
+CheckoutService ..> VoucherRepository
+CheckoutService ..> OrderHistoryRepository
+CheckoutService ..> CheckoutQuotationRepository
+CheckoutService ..> CheckoutAttemptRepository
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  All acceptance reads/writes share one transaction connection.
+  Repositories never independently commit acceptance writes.
+  OrderRepository.save stores the order and its lines,
+  assigning their persistent identifiers.
+
+  PaymentRepository links its payment to orderId.
+  saveUsage records the accepted voucher only when used.
+  Save initial history, quotation acceptance and attempt result
+  before committing the accepted order.
+
+  CheckoutAttempt key is unique per customer + attempt ID.
+  Bind the attempt to its original quotation/order;
+  reject reusing an attempt ID for different checkout contents.
+  An ACCEPTED quotation cannot create another order.
+
+  Read-only customer/catalogue dependencies appear in E1/D1.
+  VoucherRepository shows additional methods on the same
+  interface as E1; it is not a second repository.
+endlegend
+@enduml

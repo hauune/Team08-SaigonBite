@@ -1,0 +1,365 @@
+@startuml
+title SaigonBite — Shared Database Design\nSQLite entity–relationship diagram: keys and selected columns
+top to bottom direction
+hide circle
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam nodesep 35
+skinparam ranksep 50
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam class {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+}
+
+package "Accounts and profiles" {
+ entity "role" as Role {
+  * role_code : TEXT <<PK>>
+  --
+  role_name : TEXT
+ }
+ entity "user_account" as Account {
+  * account_id : INTEGER <<PK>>
+  --
+  * role_code : TEXT <<FK>>
+  login_key : TEXT <<UQ>>
+  password_hash : TEXT
+  status : TEXT
+ }
+ entity "customer" as Customer {
+  * customer_id : INTEGER <<PK>>
+  --
+  * account_id : INTEGER <<FK,UQ>>
+  customer_type : TEXT
+  vietnamese_mobile_number : TEXT
+  passport_details : TEXT
+  email : TEXT
+ }
+ entity "delivery_address" as Address {
+  * address_id : INTEGER <<PK>>
+  --
+  * customer_id : INTEGER <<FK>>
+  recipient_name : TEXT
+  contact_details : TEXT
+  address_text : TEXT
+  latitude / longitude : TEXT
+ }
+ entity "hub_staff" as Staff {
+  * staff_id : INTEGER <<PK>>
+  --
+  * account_id : INTEGER <<FK,UQ>>
+  * hub_id : INTEGER <<FK>>
+ }
+ entity "shipper" as Shipper {
+  * shipper_id : INTEGER <<PK>>
+  --
+  * account_id : INTEGER <<FK,UQ>>
+  phone_number : TEXT
+  status : TEXT
+ }
+}
+
+package "Hubs and catalogue" {
+ entity "hub" as Hub {
+  * hub_id : INTEGER <<PK>>
+  --
+  name / address : TEXT
+  latitude / longitude : TEXT
+  capacity : INTEGER
+  status : TEXT
+ }
+ entity "brand" as Brand {
+  * brand_id : INTEGER <<PK>>
+  --
+  name / description : TEXT
+  name_key : TEXT <<UQ>>
+  status : TEXT
+  version : INTEGER
+ }
+ entity "menu_item" as Item {
+  * item_id : INTEGER <<PK>>
+  --
+  * brand_id : INTEGER <<FK>>
+  name / name_key : TEXT
+  description : TEXT
+  current_price : TEXT
+  status : TEXT
+  version : INTEGER
+ }
+ entity "hub_offering" as Offering {
+  * offering_id : INTEGER <<PK>>
+  --
+  * hub_id : INTEGER <<FK>>
+  * item_id : INTEGER <<FK>>
+  is_available : INTEGER
+ }
+}
+
+package "Orders and checkout state" {
+ entity "customer_order" as Orders {
+  * order_id : INTEGER <<PK>>
+  --
+  * customer_id : INTEGER <<FK>>
+  * hub_id : INTEGER <<FK>>
+  placed_at / status : TEXT
+  version : INTEGER
+  delivery_snapshot_json : TEXT
+  accepted_amounts_json : TEXT
+ }
+ entity "order_line" as Line {
+  * order_line_id : INTEGER <<PK>>
+  --
+  * order_id : INTEGER <<FK>>
+  * offering_id : INTEGER <<FK>>
+  item_name_snapshot : TEXT
+  unit_price_snapshot : TEXT
+  quantity : INTEGER
+  line_subtotal : TEXT
+ }
+ entity "checkout_quotation" as Quote {
+  * quotation_id : TEXT <<PK,UUID>>
+  --
+  * customer_id : INTEGER <<FK>>
+  * hub_id : INTEGER <<FK>>
+  accepted_order_id : INTEGER <<FK,UQ,nullable>>
+  voucher_id : INTEGER <<FK,nullable>>
+  status / created_at / accepted_at : TEXT
+  payment_method / simulation_outcome : TEXT
+  quoted_content_json : TEXT
+ }
+ entity "checkout_attempt" as CheckoutAttempt {
+  * customer_id : INTEGER <<PK,FK>>
+  * attempt_id : TEXT <<PK,UUID>>
+  --
+  * quotation_id : TEXT <<FK,UQ>>
+  * order_id : INTEGER <<FK,UQ>>
+ }
+ entity "order_edit_quotation" as EditQuote {
+  * quotation_id : TEXT <<PK,UUID>>
+  --
+  * order_id : INTEGER <<FK>>
+  * customer_id : INTEGER <<FK>>
+  * hub_id : INTEGER <<FK>>
+  voucher_id : INTEGER <<FK,nullable>>
+  reviewed_version : INTEGER
+  applied_version : INTEGER <<nullable>>
+  status / created_at / applied_at : TEXT
+  quoted_content_json : TEXT
+ }
+}
+
+package "Payments, vouchers and refunds" {
+ entity "payment" as Payment {
+  * payment_id : INTEGER <<PK>>
+  --
+  * order_id : INTEGER <<FK,UQ>>
+  method / status / paid_at : TEXT
+  amount / refunded_amount : TEXT
+ }
+ entity "voucher" as Voucher {
+  * voucher_id : INTEGER <<PK>>
+  --
+  code / code_key : TEXT
+  discount_type / discount_value : TEXT
+  minimum_food_subtotal : TEXT
+  valid_from / valid_until / status : TEXT
+  usage_limit : INTEGER
+ }
+ entity "voucher_usage" as Usage {
+  * usage_id : INTEGER <<PK>>
+  --
+  * order_id : INTEGER <<FK>>
+  * voucher_id : INTEGER <<FK>>
+  discount_amount : TEXT
+  status / used_at / removed_at : TEXT
+ }
+ entity "complaint" as Complaint {
+  * complaint_id : INTEGER <<PK>>
+  --
+  * order_id : INTEGER <<FK>>
+  * customer_id : INTEGER <<FK>>
+  category / description / status : TEXT
+  submitted_at : TEXT
+ }
+ entity "refund_request" as Refund {
+  * refund_request_id : INTEGER <<PK>>
+  --
+  * payment_id : INTEGER <<FK>>
+  source_complaint_id : INTEGER <<FK,nullable>>
+  reason_type / reason_details / status : TEXT
+  requested_amount / approved_amount : TEXT
+  requested_at / decided_at : TEXT
+ }
+ entity "refund_attempt" as RefundAttempt {
+  * attempt_id : INTEGER <<PK>>
+  --
+  * refund_request_id : INTEGER <<FK>>
+  started_at / completed_at : TEXT
+  simulated_outcome / failure_reason : TEXT
+ }
+}
+
+package "Delivery and COD cash" {
+ entity "delivery_job" as Job {
+  * job_id : INTEGER <<PK>>
+  --
+  * order_id : INTEGER <<FK,UQ>>
+  * shipper_id : INTEGER <<FK>>
+  * assigned_by_staff_id : INTEGER <<FK>>
+  status / assigned_at : TEXT
+  picked_up_at / outcome_at : TEXT
+  failure_reason / failure_notes : TEXT
+  version : INTEGER
+ }
+ entity "contact_attempt" as Contact {
+  * attempt_id : INTEGER <<PK>>
+  --
+  * job_id : INTEGER <<FK>>
+  attempted_at / channel / outcome / notes : TEXT
+  voided_by_account_id : INTEGER <<FK,nullable>>
+  voided_at / void_reason : TEXT
+ }
+ entity "cod_cash_collection" as Cash {
+  * collection_id : INTEGER <<PK>>
+  --
+  * job_id : INTEGER <<FK,UQ>>
+  * payment_id : INTEGER <<FK,UQ>>
+  handover_id : INTEGER <<FK,nullable>>
+  amount / collected_at / custody_status : TEXT
+ }
+ entity "cash_handover" as Handover {
+  * handover_id : INTEGER <<PK>>
+  --
+  * shipper_id : INTEGER <<FK>>
+  * hub_id : INTEGER <<FK>>
+  * received_by_staff_id : INTEGER <<FK>>
+  handed_over_at / total_amount : TEXT
+ }
+}
+
+package "History, audit, reports and operation results" {
+ entity "order_status_history" as History {
+  * history_id : INTEGER <<PK>>
+  --
+  * order_id : INTEGER <<FK>>
+  * initiated_by_account_id : INTEGER <<FK>>
+  previous_status / new_status : TEXT
+  recorded_at / reason : TEXT
+ }
+ entity "audit_entry" as Audit {
+  * audit_id : INTEGER <<PK>>
+  --
+  * account_id : INTEGER <<FK>>
+  action / entity_type / entity_identifier : TEXT
+  recorded_at / change_summary : TEXT
+ }
+ entity "report_snapshot" as Snapshot {
+  * snapshot_id : TEXT <<PK,UUID>>
+  --
+  * generated_by_account_id : INTEGER <<FK>>
+  hub_filter_id : INTEGER <<FK,nullable>>
+  report_type / generated_at / date_basis : TEXT
+  time_zone_id / filters_json : TEXT
+  results_json / exclusions_json : TEXT
+  no_data : INTEGER
+ }
+ entity "operation_result" as Result {
+  * account_id : INTEGER <<PK,FK>>
+  * request_id : TEXT <<PK,UUID>>
+  --
+  operation / target_type / target_id : TEXT
+  original_request_json / result_json : TEXT
+  completed_at : TEXT
+ }
+}
+
+Role ||--o{ Account
+Account ||--o| Customer
+Account ||--o| Staff
+Account ||--o| Shipper
+Customer ||--o{ Address
+Hub ||--o{ Staff
+Brand ||--o{ Item
+Hub ||--o{ Offering
+Item ||--o{ Offering
+Customer ||--o{ Orders
+Hub ||--o{ Orders
+Orders ||--|{ Line
+Offering ||--o{ Line
+Orders ||--|| Payment
+Customer ||--o{ Quote
+Quote ||--o| Orders : accepted
+Quote ||--o| CheckoutAttempt : successful acceptance
+Customer ||--o{ CheckoutAttempt
+Orders ||--o{ EditQuote
+Voucher ||--o{ Usage
+Orders ||--o{ Usage
+Customer ||--o{ Complaint
+Orders ||--o{ Complaint
+Payment ||--o{ Refund
+Complaint |o--o{ Refund : optional source
+Refund ||--o{ RefundAttempt
+Orders ||--o| Job
+Shipper ||--o{ Job
+Staff ||--o{ Job : assigns
+Job ||--o{ Contact
+Job ||--o| Cash
+Payment ||--o| Cash
+Handover |o--|{ Cash : includes whole collections
+Shipper ||--o{ Handover
+Hub ||--o{ Handover
+Staff ||--o{ Handover : receives
+Orders ||--|{ History
+Account ||--o{ History
+Account ||--o{ Audit
+Account ||--o{ Snapshot
+Account ||--o{ Result
+
+legend bottom
+ Shared design — Team08
+ Assigned contributors: Nguyễn Trung Hậu — 523K0038;
+ Huỳnh Lê Huy Hiển — 523K0039; Châu Gia Huy — 523K0041.
+ AI-assisted design draft for team review; not an executed migration.
+
+ PK = primary key; FK = foreign key; UQ = unique.
+ Two PK-marked columns form one composite key.
+ Crow's foot = many; circle = optional; bar = one.
+ Slash-separated names abbreviate separate columns of the indicated type.
+ Selected columns only; remaining attributes/nullability must be specified in the data dictionary/SQL.
+ Some secondary FK lines are omitted for readability; column markers still apply.
+
+ SQLite INTEGER IDs; UUIDs and UTC ISO-8601 timestamps stored as TEXT.
+ Money/coordinates are canonical decimal TEXT mapped to Java BigDecimal,
+ avoiding binary-floating money storage; calculators sum monetary values exactly in Java.
+ Booleans use INTEGER constrained to 0/1; statuses/types use constrained TEXT.
+ JSON stores immutable quotation/report/snapshot value structures, not duplicated live entities.
+
+ Additional uniqueness: voucher.code_key; menu_item(brand_id, name_key);
+ hub_offering(hub_id, item_id); voucher_usage(order_id, voucher_id).
+ Partial unique index: one APPLIED voucher_usage per order.
+ Partial unique indexes: one processing and one successful refund attempt per request.
+ One accepted initial quotation and successful checkout attempt per accepted order.
+ Applied edit quotations are unique per (order_id, applied_version).
+
+ Customer type is LOCAL or TOURIST in one table; conditional checks enforce profile fields.
+ Account role/profile compatibility and mutually exclusive profile types require service checks.
+ Order/payment, initial history, job/outcome and cash changes are saved atomically.
+ Cross-record rules, refund limits and at-least-one order line/handover collection
+ are enforced by application transactions in addition to FK/unique/check constraints.
+
+ Cash collection has a nullable handover FK: no handover means cash held by shipper.
+ Completed handovers require same shipper/hub and authorised receiving staff.
+ Refund Complaint source is mandatory only for reason COMPLAINT and must match its order.
+ operation_result is shared storage behind UC5/UC7/UC10/UC14 retry repositories;
+ its polymorphic target fields are validated by services, not declared foreign keys.
+
+ Preserve business/history references; use status archival rather than deleting referenced rows.
+ Account IDs remain stable; snapshot removal is limited to its authorised generating Manager.
+ Password hashes belong only in account storage, never in audit or result payloads.
+ This schema must be implemented and tested before claiming database constraints are verified.
+endlegend
+@enduml
+

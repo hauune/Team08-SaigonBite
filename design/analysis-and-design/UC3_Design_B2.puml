@@ -1,0 +1,111 @@
+@startuml
+title UC3 — Place an Order\nDesign B2: Payment, voucher usage and status history
+
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 55
+skinparam ranksep 55
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class Order <<reference>> {
+  -orderId: Long
+}
+
+class Payment <<entity>> {
+  -paymentId: Long
+  -method: PaymentMethod
+  -status: PaymentStatus
+  -amount: BigDecimal
+  -paidAt: Instant
+  -refundedAmount: BigDecimal
+  --
+  +{static} createPendingCod(amount: BigDecimal): Payment
+  +{static} createPaidSimulation(method: PaymentMethod, amount: BigDecimal): Payment
+}
+
+class VoucherUsage <<entity>> {
+  -usageId: Long
+  -usedAt: Instant
+  -discountAmount: BigDecimal
+  -status: VoucherUsageStatus
+  -removedAt: Instant
+  --
+  +{static} createApplied(order: Order, voucher: Voucher, discountAmount: BigDecimal): VoucherUsage
+}
+
+class Voucher <<reference>> {
+  -voucherId: Long
+  -code: String
+}
+
+class OrderStatusHistory <<entity>> {
+  -historyId: Long
+  -previousStatus: OrderStatus
+  -newStatus: OrderStatus
+  -recordedAt: Instant
+  -reason: String
+  --
+  +{static} recordInitialPlaced(order: Order, accountId: Long, time: Instant): OrderStatusHistory
+}
+
+class UserAccount <<reference>> {
+  -accountId: Long
+}
+
+Order "1" -- "1" Payment : payment
+Order "1" -- "0..*" VoucherUsage : voucherUsages
+Voucher "1" -- "0..*" VoucherUsage : voucher
+Order "1" *-- "1..*" OrderStatusHistory : statusHistory
+UserAccount "1" -- "0..*" OrderStatusHistory : initiatedBy
+
+note bottom of Payment
+  COD: method COD; status PENDING; paidAt absent.
+  Successful simulation: status PAID; paidAt recorded.
+  Initial refundedAmount = 0.
+  amount = accepted order total.
+
+  Simulation factory accepts only permitted online methods.
+  CheckoutService verifies successful simulation first.
+  Link the created payment to its order before saving.
+end note
+
+note bottom of VoucherUsage
+  Initial status APPLIED; removedAt absent.
+  No voucher means no usage is created by UC3.
+
+  At most one APPLIED usage per order.
+  One record per Order + Voucher pair.
+  Removed/cancelled usage does not restore allowance.
+end note
+
+note bottom of OrderStatusHistory
+  Initial previousStatus absent; newStatus PLACED.
+  initiatedBy identifies the customer's UserAccount.
+  Retain entries unchanged after creation.
+end note
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  PaymentMethod: COD, MOMO, VIETQR, VISA, MASTERCARD.
+  PaymentStatus: PENDING, PAID.
+  VoucherUsageStatus: APPLIED, REMOVED.
+  Java enum constants map to the display labels used in analysis.
+  Absent nullable fields are stored as null, not invented dates/statuses.
+
+  CheckoutService saves these entities with Order and OrderLine
+  inside the same acceptance transaction.
+  Refund processing and later COD settlement are designed separately.
+  Only UC3 operations and selected reference attributes are shown.
+endlegend
+@enduml

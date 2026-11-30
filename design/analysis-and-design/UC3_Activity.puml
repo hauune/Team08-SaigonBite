@@ -1,0 +1,45 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC3 Place an Order activity
+|Customer|
+start
+:Select one hub, food, destination and\noptional voucher;
+|SaigonBite System|
+:Validate orderability, quantities,\ndistance, capacity and voucher;
+|SaigonBite System|
+:Show complete server-calculated quotation;
+|Customer|
+:Choose eligible COD or simulated online\npayment;
+|Customer|
+:Confirm acceptance;
+|SaigonBite System|
+:Recheck quotation and current records in\none transaction;
+|SaigonBite System|
+if (Checks pass and save succeeds?) then (yes)
+else (no)
+:Explain refusal, conflict or save error;
+:Rollback changes; preserve earlier facts;
+stop
+endif
+:Save order, lines, payment, voucher usage,\nhistory and replay result;
+|SaigonBite System|
+:Display accepted order and current payment\nstatus;
+stop
+note right
+Alternatives: Invalid basket or voucher; full hub; distance
+beyond 7 km; failed simulation; changed quotation; save error;
+foreign quotation; duplicate attempt
+end note
+
+legend bottom
+Assigned ownership: 523K0038
+AI-assisted model for team review
+endlegend
+@enduml

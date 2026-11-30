@@ -1,0 +1,35 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC7 Confirm or Reject an Incoming Order system sequence
+actor "Kitchen Staff" as A
+participant "SaigonBite System" as S
+note over A,S: Entry: authenticated actor; role and record access checked on each request
+A -> S: getIncomingOrders(hubId)
+S --> A: permitted details, current state or validation error
+A -> S: submitDecision(orderId, decision, reason, reviewedVersion, requestId)
+alt permission or ownership denied
+S --> A: refuse without protected details
+else same authorized request already succeeded
+S --> A: saved result and current authorized state
+else invalid state, filters, data or reviewed version
+S --> A: explain validation error or conflict
+else valid new request
+alt operation succeeds
+S --> A: saved result and current details
+else operation fails
+S --> A: error; no partial business changes
+end
+end
+
+legend bottom
+Assigned ownership: 523K0039
+AI-assisted model for team review
+endlegend
+@enduml

@@ -1,0 +1,418 @@
+@startuml
+title SaigonBite — Combined Design Class Diagram\nIntegration view across the six selected use cases
+top to bottom direction
+hide empty members
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 35
+skinparam ranksep 55
+skinparam ArrowColor #326963
+skinparam class {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+ FontColor #183B38
+}
+
+package "View resources" {
+ class "Thymeleaf pages" as Pages <<boundary>> {
+  checkout / order management
+  kitchen / delivery
+  catalogue / reports
+ }
+}
+
+package "web" {
+ class OrderController <<controller>> {
+  +requestQuotation(request: CheckoutRequest): String
+  +submitOrder(request: PlaceOrderRequest): String
+ }
+ class OrderManagementController <<controller>> {
+  +submitEdit(request: UpdateOrderRequest): String
+  +cancelOrder(request: CancelOrderRequest): String
+ }
+ class KitchenOrderController <<controller>> {
+  +submitDecision(request: KitchenDecisionRequest): String
+ }
+ class DeliveryController <<controller>> {
+  +recordPickup(request: PickupRequest): String
+  +recordOutcome(request: DeliveryOutcomeRequest): String
+ }
+ class BrandController <<controller>> {
+  +submit(request: BrandOperationRequest): String
+ }
+ class MenuItemController <<controller>> {
+  +submit(request: ItemOperationRequest): String
+ }
+ class ReportController <<controller>> {
+  +generate(request: ReportRequest): String
+  +exportCsv(snapshotId: UUID): ResponseEntity<byte[]>
+ }
+}
+
+package "application.service" {
+ class CheckoutService <<service>> {
+  +createQuotation(customerId: Long, request: CheckoutRequest): CheckoutQuotation
+  +placeOrder(customerId: Long, request: PlaceOrderRequest): OrderConfirmation
+ }
+ class OrderModificationService <<service>> {
+  +createEditQuotation(customerId: Long, orderId: Long, request: OrderEditRequest): OrderEditQuotation
+  +updateOrder(customerId: Long, request: UpdateOrderRequest): OrderConfirmation
+  +cancelOrder(customerId: Long, request: CancelOrderRequest): CancellationResult
+ }
+ class KitchenOrderService <<service>> {
+  +decideOrder(accountId: Long, request: KitchenDecisionRequest): KitchenDecisionResult
+ }
+ class DeliveryService <<service>> {
+  +recordPickup(accountId: Long, request: PickupRequest): DeliveryActionResult
+  +recordOutcome(accountId: Long, request: DeliveryOutcomeRequest): DeliveryActionResult
+ }
+ class BrandManagementService <<service>> {
+  +submitOperation(accountId: Long, request: BrandOperationRequest): BrandOperationResult
+ }
+ class MenuItemManagementService <<service>> {
+  +submitOperation(accountId: Long, request: ItemOperationRequest): ItemOperationResult
+ }
+ class ReportingService <<service>> {
+  +generateReport(accountId: Long, request: ReportRequest): ReportSnapshot
+  +getSnapshot(accountId: Long, snapshotId: UUID): ReportSnapshot
+ }
+ class ReportExportService <<service>> {
+  +exportCsv(accountId: Long, snapshotId: UUID): CsvDownload
+ }
+}
+
+package "domain — accounts and catalogue" {
+ class UserAccount {
+  -accountId: Long
+  -status: AccountStatus
+ }
+ class Role {
+  -roleCode: String
+ }
+ abstract class Customer {
+  -customerId: Long
+  -displayName: String
+ }
+ class LocalCustomer {
+  -vietnameseMobileNumber: String
+ }
+ class TouristCustomer {
+  -passportDetails: String
+  -email: String
+ }
+ class DeliveryAddress {
+  -addressId: Long
+  -recipientName: String
+  -addressText: String
+ }
+ class HubStaff {
+  -staffId: Long
+ }
+ class Shipper {
+  -shipperId: Long
+  -status: ShipperStatus
+ }
+ class Hub {
+  -hubId: Long
+  -capacity: int
+  -status: HubStatus
+ }
+ class Brand {
+  -brandId: Long
+  -name: String
+  -version: long
+  +revise(name: String, description: String): void
+  +archive(): void
+ }
+ class MenuItem {
+  -itemId: Long
+  -currentPrice: BigDecimal
+  -version: long
+  +revise(name: String, description: String, price: BigDecimal): void
+  +archive(): void
+ }
+ class HubOffering {
+  -offeringId: Long
+  -isAvailable: boolean
+  +setAvailable(available: boolean): void
+ }
+}
+
+package "domain — ordering and payment" {
+ class Order {
+  -orderId: Long
+  -status: OrderStatus
+  -version: long
+  -totalAmount: BigDecimal
+  +applyEdit(quotation: OrderEditQuotation): void
+  +cancel(): void
+  +confirm(): void
+  +reject(): void
+  +markPickedUp(): void
+  +markDelivered(): void
+  +markDeliveryFailed(): void
+ }
+ class OrderLine {
+  -orderLineId: Long
+  -unitPriceSnapshot: BigDecimal
+  -quantity: int
+  +calculateSubtotal(): BigDecimal
+ }
+ class Payment {
+  -paymentId: Long
+  -method: PaymentMethod
+  -status: PaymentStatus
+  -amount: BigDecimal
+  -refundedAmount: BigDecimal
+  +revisePendingCodAmount(newAmount: BigDecimal): void
+  +markCodPaid(time: Instant): void
+ }
+ class Voucher {
+  -voucherId: Long
+  -code: String
+ }
+ class VoucherUsage {
+  -usageId: Long
+  -status: VoucherUsageStatus
+  -discountAmount: BigDecimal
+ }
+ class CheckoutQuotation {
+  -quotationId: UUID
+  -status: QuotationStatus
+  +selectPayment(method: PaymentMethod): void
+  +recordSimulation(outcome: SimulationOutcome): void
+  +invalidate(): void
+  +markAccepted(orderId: Long, time: Instant): void
+ }
+ class OrderEditQuotation {
+  -quotationId: UUID
+  -reviewedVersion: long
+  -status: EditQuotationStatus
+  +invalidate(): void
+  +markApplied(newVersion: long, time: Instant): void
+ }
+}
+
+package "domain — fulfilment and traceability" {
+ class DeliveryJob {
+  -jobId: Long
+  -status: DeliveryJobStatus
+  -version: long
+  +pickup(time: Instant): void
+  +deliver(time: Instant): void
+  +fail(reason: DeliveryFailureReason, notes: String, time: Instant): void
+ }
+ class ContactAttempt {
+  -attemptId: Long
+  -attemptedAt: Instant
+  -voidedAt: Instant
+ }
+ class CODCashCollection {
+  -collectionId: Long
+  -amount: BigDecimal
+  -custodyStatus: CashCustodyStatus
+  {static} +collect(job: DeliveryJob, payment: Payment, time: Instant): CODCashCollection
+ }
+ class CashHandover {
+  -handoverId: Long
+  -totalAmount: BigDecimal
+ }
+ class Complaint {
+  -complaintId: Long
+  -status: ComplaintStatus
+ }
+ class RefundRequest {
+  -refundRequestId: Long
+  -status: RefundRequestStatus
+  -requestedAmount: BigDecimal
+  {static} +forKitchenRejection(payment: Payment, reason: String, time: Instant): RefundRequest
+ }
+ class RefundAttempt {
+  -attemptId: Long
+  -simulatedOutcome: RefundAttemptOutcome
+ }
+ class OrderStatusHistory {
+  -historyId: Long
+  -newStatus: OrderStatus
+  -recordedAt: Instant
+ }
+ class AuditEntry {
+  -auditId: Long
+  -action: String
+  -recordedAt: Instant
+ }
+ class ReportSnapshot <<immutable>> {
+  -snapshotId: UUID
+  -generatedAt: Instant
+  -results: ReportResults
+ }
+}
+
+package "application.port — selected repository interfaces" {
+ interface OrderRepository {
+  +findById(orderId: Long): Optional<Order>
+  +save(order: Order): Order
+  +saveIfVersionMatches(order: Order, expectedVersion: long): boolean
+ }
+ interface PaymentRepository {
+  +findByOrderId(orderId: Long): Optional<Payment>
+  +save(orderId: Long, payment: Payment): Payment
+ }
+ interface BrandRepository {
+  +findById(brandId: Long): Optional<Brand>
+  +saveIfVersionMatches(brand: Brand, expectedVersion: long): boolean
+ }
+ interface MenuItemRepository {
+  +findById(itemId: Long): Optional<MenuItem>
+  +saveIfVersionMatches(item: MenuItem, expectedVersion: long): boolean
+ }
+ interface DeliveryJobRepository {
+  +findById(jobId: Long): Optional<DeliveryJob>
+  +saveIfVersionMatches(job: DeliveryJob, expectedVersion: long): boolean
+ }
+ interface ReportSnapshotRepository {
+  +save(snapshot: ReportSnapshot): void
+  +findById(snapshotId: UUID): Optional<ReportSnapshot>
+ }
+ interface ReportingRepository {
+  +readSalesData(hubId: Long, start: Instant, endExclusive: Instant): SalesReportData
+  +readWorkloadData(hubId: Long): List<HubWorkloadData>
+  +readDeliveryData(hubId: Long, start: Instant, endExclusive: Instant): DeliveryReportData
+ }
+ interface TransactionRunner {
+  +read(work: Supplier<T>): T
+  +write(work: Supplier<T>): T
+ }
+}
+
+package "persistence.sqlite — implementation pattern" {
+ class SqliteOrderRepository {
+  +findById(orderId: Long): Optional<Order>
+  +save(order: Order): Order
+  +saveIfVersionMatches(order: Order, expectedVersion: long): boolean
+ }
+ class SqliteTransactionRunner {
+  +read(work: Supplier<T>): T
+  +write(work: Supplier<T>): T
+ }
+}
+
+Pages ..> OrderController
+Pages ..> OrderManagementController
+Pages ..> KitchenOrderController
+Pages ..> DeliveryController
+Pages ..> BrandController
+Pages ..> MenuItemController
+Pages ..> ReportController
+
+OrderController ..> CheckoutService
+OrderManagementController ..> OrderModificationService
+KitchenOrderController ..> KitchenOrderService
+DeliveryController ..> DeliveryService
+BrandController ..> BrandManagementService
+MenuItemController ..> MenuItemManagementService
+ReportController ..> ReportingService
+ReportController ..> ReportExportService
+
+CheckoutService ..> OrderRepository
+CheckoutService ..> PaymentRepository
+CheckoutService ..> CheckoutQuotation
+OrderModificationService ..> OrderRepository
+OrderModificationService ..> OrderEditQuotation
+KitchenOrderService ..> OrderRepository
+DeliveryService ..> DeliveryJobRepository
+DeliveryService ..> PaymentRepository
+BrandManagementService ..> BrandRepository
+BrandManagementService ..> MenuItemRepository
+MenuItemManagementService ..> MenuItemRepository
+ReportingService ..> ReportingRepository
+ReportingService ..> ReportSnapshotRepository
+ReportExportService ..> ReportSnapshotRepository
+
+OrderRepository ..> Order
+PaymentRepository ..> Payment
+BrandRepository ..> Brand
+MenuItemRepository ..> MenuItem
+DeliveryJobRepository ..> DeliveryJob
+ReportSnapshotRepository ..> ReportSnapshot
+SqliteOrderRepository ..|> OrderRepository
+SqliteTransactionRunner ..|> TransactionRunner
+
+Role "1" -- "0..*" UserAccount
+UserAccount "1" -- "0..1" Customer
+UserAccount "1" -- "0..1" HubStaff
+UserAccount "1" -- "0..1" Shipper
+Customer <|-- LocalCustomer
+Customer <|-- TouristCustomer
+Customer "1" -- "0..*" DeliveryAddress
+Hub "1" -- "0..*" HubStaff
+Brand "1" -- "0..*" MenuItem
+Hub "1" -- "0..*" HubOffering
+MenuItem "1" -- "0..*" HubOffering
+Customer "1" -- "0..*" Order
+Hub "1" -- "0..*" Order
+Order "1" *-- "1..*" OrderLine
+HubOffering "1" -- "0..*" OrderLine
+Order "1" -- "1" Payment
+Order "1" -- "0..*" VoucherUsage
+Voucher "1" -- "0..*" VoucherUsage
+Customer "1" -- "0..*" CheckoutQuotation
+Order "1" -- "0..*" OrderEditQuotation
+Order "1" -- "0..1" DeliveryJob
+Shipper "1" -- "0..*" DeliveryJob
+HubStaff "1" -- "0..*" DeliveryJob : assigns
+DeliveryJob "1" *-- "0..*" ContactAttempt
+DeliveryJob "1" -- "0..1" CODCashCollection
+Payment "1" -- "0..1" CODCashCollection
+CashHandover "0..1" -- "1..*" CODCashCollection
+Shipper "1" -- "0..*" CashHandover
+Hub "1" -- "0..*" CashHandover
+HubStaff "1" -- "0..*" CashHandover : receives
+Order "1" -- "0..*" Complaint
+Customer "1" -- "0..*" Complaint
+Payment "1" -- "0..*" RefundRequest
+Complaint "0..1" -- "0..*" RefundRequest
+RefundRequest "1" *-- "0..*" RefundAttempt
+Order "1" *-- "1..*" OrderStatusHistory
+UserAccount "1" -- "0..*" OrderStatusHistory : initiates
+UserAccount "1" -- "0..*" AuditEntry
+UserAccount "1" -- "0..*" ReportSnapshot : generates
+
+legend bottom
+ Shared integration design — Team08
+ Assigned contributors: Nguyễn Trung Hậu — 523K0038;
+ Huỳnh Lê Huy Hiển — 523K0039; Châu Gia Huy — 523K0041.
+ AI-assisted design draft for team review; implementation is not yet verified.
+
+ This integration overview shows selected members and principal dependencies.
+ Full request/value types, helper services and repository methods remain in UC design views.
+ Each named class is the same shared type wherever repeated across those views.
+ Detailed catalogue status, snapshots, monetary fields and nullable fields are not removed.
+ Solid lines = object associations; diamond = exclusive ownership;
+ dashed arrow = dependency; dashed hollow triangle = interface implementation.
+ Multiplicities apply to entity associations, not service invocation counts.
+
+ Services also depend on helper services and additional repository ports shown in their UC views.
+ All mutating coordinators use TransactionRunner.write; reporting uses consistent reads
+ and a separate atomic snapshot-storage write. JDBC stays in persistence.sqlite.
+ TransactionRunner methods are generic <T>; Supplier<T> comes from java.util.function.
+ Repositories join the current transaction connection and do not commit independently.
+ SqliteOrderRepository is the representative implementation pattern;
+ the other repository interfaces receive corresponding SQLite implementations.
+
+ Domain classes do not depend on controllers, application ports, JDBC or SQLite.
+ Controllers obtain authenticated identity; services enforce ownership, role and hub access.
+ Customer subtypes are complete and disjoint; account profile types match its single role.
+ Full address/profile fields remain defined in the domain/ERD views.
+ Cash handover, contacts, complaints and refund processing are supporting functions.
+
+ Save affected entities, versions, history/audit and successful retry result atomically.
+ Technical retry-result storage is represented in the ERD, not as a new business entity here.
+ Preserve historical order facts and catalogue references when records are archived.
+ Supporting-function methods and full member lists are retained in companion designs.
+ This overview is intended for a zoomable SVG; use detailed UC views in report subsections.
+endlegend
+@enduml

@@ -1,0 +1,115 @@
+@startuml
+title UC3 — Place an Order\nDesign D1: Pricing and eligibility services
+
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 50
+skinparam ranksep 50
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class CheckoutService <<reference>>
+
+class PricingService <<service>> {
+  +calculatePrice(input: PricingInput): PriceBreakdown
+}
+
+class DistanceService <<service>> {
+  +calculateKm(hub: Location, destination: Location): BigDecimal
+}
+
+class HubCapacityService <<service>> {
+  +getWorkload(hubId: Long): HubWorkload
+  +canAcceptOrder(hubId: Long): boolean
+}
+
+class VoucherService <<service>> {
+  +validateVoucher(code: String, customerId: Long, foodSubtotal: BigDecimal, time: Instant): VoucherEligibility
+}
+
+interface HubRepository {
+  +findById(hubId: Long): Optional<Hub>
+}
+
+interface OrderRepository <<reference>> {
+  +countActiveByHub(hubId: Long): int
+}
+
+interface VoucherRepository {
+  +findByCode(code: String): Optional<Voucher>
+  +countConsumedUsages(voucherId: Long): int
+}
+
+CheckoutService ..> PricingService
+CheckoutService ..> DistanceService
+CheckoutService ..> HubCapacityService
+CheckoutService ..> VoucherService
+
+HubCapacityService ..> HubRepository
+HubCapacityService ..> OrderRepository
+VoucherService ..> VoucherRepository
+
+note bottom of PricingService
+  Pure calculation; no database writes.
+  Quiet discount first, then voucher.
+  Cap combined discounts at food subtotal.
+  Do not discount the delivery fee.
+
+  Fee: 15000 VND up to 2 km,
+  then 5000 VND per additional km or part.
+  Refuse distance greater than 7 km.
+  Round percentage discounts to whole VND,
+  using HALF_UP before applying the cap.
+end note
+
+note bottom of DistanceService
+  Demo uses straight-line Haversine distance
+  from validated latitude/longitude coordinates.
+  No external map or routing provider.
+  Check eligibility before display rounding.
+end note
+
+note bottom of HubCapacityService
+  Active: Placed, Confirmed, Preparing, Ready.
+  capacity must be greater than zero.
+  Quiet below 40%; Full at or above 100%.
+
+  These methods read current workload;
+  they do not reserve capacity.
+end note
+
+note bottom of VoucherService
+  Validate code, active status, validity window,
+  minimum food subtotal and global usage limit.
+  Compare minimum against food subtotal
+  before quiet-hub discount.
+
+  Count each Order + Voucher usage pair once,
+  including Removed and cancelled-order usage.
+  Invalid input returns ineligible plus a reason.
+end note
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  CheckoutService builds inputs from server-read records.
+  Client input cannot set prices, discounts or quiet eligibility.
+  No voucher means voucherEligible = false and no voucher discount.
+  An entered invalid voucher blocks checkout until removed/corrected.
+
+  Final capacity and voucher checks run again under the
+  concurrency controls of the acceptance transaction.
+  Read-only eligibility checks alone do not prevent races.
+  Haversine distance and whole-VND rounding are team-defined demo rules.
+  Value types are expanded in Design D2.
+endlegend
+@enduml

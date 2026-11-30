@@ -1,0 +1,72 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title SaigonBite implemented architecture version 0.1
+package "View resources" {
+class "login.html / home.html / quote.html / report.html / problem.html" as Views <<boundary>>
+}
+package web {
+class DemoController <<controller>> {
+-svc: DemoService
+~home(...): String
+~quote(...): String
+~accept(...): String
+~order(...): String
+~delivery(...): String
+}
+}
+package application {
+class DemoService <<service>> {
++quote(user: String, cart: Cart): String
++accept(user: String, id: String, key: String): long
++orderAction(...): void
++delivery(...): void
++brand(...): void
++item(...): void
++report(...): String
++csv(user: String, id: String): String
+}
+class Cart <<record>>
+class Quote <<record>>
+class Line <<record>>
+class Report <<record>>
+}
+package persistence {
+class Store {
+-url: String
++open(): Connection
++write(work: Work<T>): T
++read(work: Work<T>): T
++rows(...): List<Map<String,Object>>
++one(...): Map<String,Object>
++exec(...): int
++insert(...): long
+}
+}
+package config {
+class SecurityConfig
+}
+Views ..> DemoController
+DemoController --> DemoService
+DemoService --> Store
+DemoService ..> Cart
+DemoService ..> Quote
+DemoService ..> Report
+SecurityConfig ..> Store
+note bottom of Store
+JDBC SQL and schema.sql; BEGIN IMMEDIATE for writes.
+Parameterized values; foreign keys enabled per connection.
+This is the executable structure, not the proposed repository-port design.
+end note
+
+legend bottom
+Assigned ownership: Team08: 523K0038, 523K0039, 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

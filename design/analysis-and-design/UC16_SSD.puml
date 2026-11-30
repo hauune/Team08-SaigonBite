@@ -1,0 +1,38 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC16 Produce Management Reports system sequence
+actor "Manager" as A
+participant "SaigonBite System" as S
+note over A,S: Entry: authenticated actor; role and record access checked on each request
+A -> S: getReportOptions()
+S --> A: permitted details, current state or validation error
+A -> S: generateReport(reportType, hubFilter, startDate, endDate)
+alt permission or ownership denied
+S --> A: refuse without protected details
+else invalid state, filters, data or reviewed version
+S --> A: explain validation error or conflict
+else valid new request
+alt operation succeeds
+S --> A: saved result and current details
+else operation fails
+S --> A: error; no partial business changes
+end
+end
+opt manager selects export of an available snapshot
+A -> S: exportReportCSV(reportSnapshotId)
+S --> A: matching CSV or access / availability / export error
+end
+note over A,S: Export rechecks snapshot owner; no newer-record recalculation
+
+legend bottom
+Assigned ownership: 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

@@ -1,0 +1,39 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title Order lifecycle shared by UC3 UC5 UC7 and UC10
+[*] --> Placed : accept quotation
+Placed --> Placed : valid confirmed edit
+Placed --> Cancelled : customer cancels
+Placed --> Confirmed : hub confirms
+Placed --> Rejected : hub rejects with reason
+Confirmed --> Preparing : start preparation
+Preparing --> Ready : mark Ready
+Ready --> PickedUp : assigned shipper pickup
+PickedUp --> Delivered : successful outcome
+PickedUp --> DeliveryFailed : valid failure evidence
+Cancelled --> [*]
+Rejected --> [*]
+Delivered --> [*]
+DeliveryFailed --> [*]
+note right of Placed
+Permission, reviewed version and invariants checked atomically.
+Edit does not consume another capacity slot.
+Cancelled and Rejected prepaid orders create a refund request.
+end note
+note right of PickedUp
+Displayed labels: Picked Up and Delivery Failed.
+Payment, refund and cash custody states are separate.
+Final outcomes cannot be replaced.
+end note
+legend bottom
+Assigned ownership: Team08: 523K0038, 523K0039, 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

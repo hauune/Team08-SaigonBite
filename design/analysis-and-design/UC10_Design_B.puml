@@ -1,0 +1,210 @@
+@startuml
+title UC10 — Deliver an Order\nDesign B: Requests, results and entity operations
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+ FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class PickupRequest <<request>> {
+ -jobId: Long
+ -reviewedJobVersion: long
+ -reviewedOrderVersion: long
+ -requestId: UUID
+}
+class DeliveryOutcomeRequest <<request>> {
+ -jobId: Long
+ -reviewedJobVersion: long
+ -reviewedOrderVersion: long
+ -outcome: DeliveryOutcome
+ -failureReason: DeliveryFailureReason
+ -failureNotes: String
+ -collectedAmount: BigDecimal
+ -requestId: UUID
+}
+class DeliveryActionResult <<response>> {
+ -jobId: Long
+ -orderId: Long
+ -action: DeliveryAction
+ -jobStatus: DeliveryJobStatus
+ -orderStatus: OrderStatus
+ -jobVersion: long
+ -orderVersion: long
+ -recordedAt: Instant
+ -cashCollectionId: Long
+}
+class DeliveryFailureCheck <<immutable value>> {
+ -eligible: boolean
+ -explanation: String
+ -qualifyingAttemptCount: int
+ -firstQualifyingAt: Instant
+ -lastQualifyingAt: Instant
+}
+
+class DeliveryJobSummary <<response>> {
+ -jobId: Long
+ -orderId: Long
+ -assignedAt: Instant
+ -jobStatus: DeliveryJobStatus
+ -orderStatus: OrderStatus
+ -jobVersion: long
+ -orderVersion: long
+}
+class DeliveryJobDetails <<response>> {
+ -summary: DeliveryJobSummary
+ -recipientName: String
+ -contactDetails: String
+ -deliveryAddress: String
+ -deliveryLatitude: BigDecimal
+ -deliveryLongitude: BigDecimal
+ -paymentMethod: PaymentMethod
+ -amountDue: BigDecimal
+}
+
+class DeliveryJob <<entity, partial>> {
+ -jobId: Long
+ -status: DeliveryJobStatus
+ -version: long
+ -pickedUpAt: Instant
+ -outcomeAt: Instant
+ -failureReason: DeliveryFailureReason
+ -failureNotes: String
+ +pickup(time: Instant): void
+ +deliver(time: Instant): void
+ +fail(reason: DeliveryFailureReason, notes: String, time: Instant): void
+}
+class Order <<entity, partial>> {
+ -orderId: Long
+ -status: OrderStatus
+ -version: long
+ +markPickedUp(): void
+ +markDelivered(): void
+ +markDeliveryFailed(): void
+}
+class Payment <<entity, partial>> {
+ -paymentId: Long
+ -method: PaymentMethod
+ -status: PaymentStatus
+ -amount: BigDecimal
+ -paidAt: Instant
+ +markCodPaid(time: Instant): void
+}
+class CODCashCollection <<entity>> {
+ -collectionId: Long
+ -amount: BigDecimal
+ -collectedAt: Instant
+ -custodyStatus: CashCustodyStatus
+ {static} +collect(job: DeliveryJob, payment: Payment, time: Instant): CODCashCollection
+}
+
+PickupRequest -[hidden]right-> DeliveryOutcomeRequest
+DeliveryOutcomeRequest -[hidden]right-> DeliveryActionResult
+DeliveryActionResult -[hidden]right-> DeliveryFailureCheck
+PickupRequest -[hidden]down-> DeliveryJobSummary
+DeliveryOutcomeRequest -[hidden]down-> DeliveryJobDetails
+DeliveryJobSummary -[hidden]down-> Order
+DeliveryJobDetails -[hidden]down-> DeliveryJob
+Order "1" -- "0..1" DeliveryJob : delivery job
+DeliveryJob "1" -- "0..1" CODCashCollection : produces
+Payment "1" -- "0..1" CODCashCollection : settled through
+
+note bottom of DeliveryOutcomeRequest
+  DeliveryOutcome: DELIVERED or FAILED.
+  FAILED requires a permitted reason and explanatory notes;
+  collectedAmount must be absent.
+  DELIVERED requires failure fields absent.
+  Successful COD requires collectedAmount equal to the full amount due.
+  Successful online-paid delivery requires collectedAmount absent.
+  No shipper identity, order ID or trusted event time is posted.
+end note
+
+note bottom of DeliveryActionResult
+  DeliveryAction: PICKUP or OUTCOME.
+  recordedAt uses the saved pickup/outcome timestamp.
+  cashCollectionId exists only for successful COD delivery.
+  Both versions reflect the successful transaction.
+  A matching retry returns the original saved action result.
+end note
+
+note right of DeliveryFailureCheck
+  CUSTOMER_UNREACHABLE requires at least three
+  unsuccessful, non-voided stored attempts for the job,
+  spanning at least ten minutes after pickup.
+  Reject future or out-of-delivery-window timestamps.
+  Other permitted reasons require explanatory notes.
+  First/last timestamps are absent when none qualify.
+  This value does not record or void contact attempts.
+end note
+
+note bottom of DeliveryJobDetails
+  Populate recipient/contact/address and coordinates
+  from accepted Order snapshots, not a changed saved address.
+  For pending COD, amountDue equals payment.amount.
+  For online-paid or settled COD, amountDue is zero.
+  Access is restricted to the assigned shipper.
+end note
+
+note bottom of DeliveryJob
+  pickup: ASSIGNED to IN_TRANSIT.
+  deliver/fail: IN_TRANSIT to DELIVERED/FAILED.
+  Event times are server-generated and chronological.
+  Final outcomes cannot be replaced.
+  Service checks assignment, failure policy and Order state.
+end note
+
+note bottom of Order
+  markPickedUp: READY to PICKED_UP.
+  markDelivered: PICKED_UP to DELIVERED.
+  markDeliveryFailed: PICKED_UP to DELIVERY_FAILED.
+  Save job and order transitions together.
+end note
+
+note bottom of CODCashCollection
+  Link the job and payment belonging to the same Order.
+  Create only for a successfully delivered COD order.
+  Copy the full payment amount; initial custody HELD_BY_SHIPPER.
+  The job's assigned shipper holds the cash.
+  One collection per job and per payment; no partial collection.
+  Cash handover later changes custody through its separate function.
+end note
+
+note bottom of Payment
+  markCodPaid requires method COD and status PENDING.
+  Set status PAID and paidAt to collection time.
+  Save with delivery success and CODCashCollection atomically.
+  Online-paid and failed deliveries leave Payment unchanged.
+end note
+
+legend bottom
+  Assigned owner: Châu Gia Huy — 523K0041
+  AI-assisted design draft for team review.
+
+  Existing Order, Payment, DeliveryJob and CODCashCollection
+  are the shared entities; partial classes show selected members only.
+  Existing job-to-shipper and order-to-payment links remain in the shared model.
+  CashCustodyStatus: HELD_BY_SHIPPER, HANDED_OVER.
+  Enum constants map to display labels in the shared state models.
+  Fields are private; constructors/accessors are omitted.
+  BigDecimal represents money/coordinates; Instant represents timestamps.
+
+  Conditional saves increment job and order versions once each.
+  Any conflict rolls back both transitions and related writes.
+  Preserve accepted item, price and address snapshots.
+  Failure creates no COD collection or automatic refund request.
+
+  Bind successful retry results to account + requestId, action, job,
+  both reviewed versions and original outcome payload.
+  Recheck current access/assignment before retrieving saved success.
+  Check saved success before current state/version checks.
+  An unchanged retry cannot duplicate pickup, outcome or collection.
+endlegend
+@enduml

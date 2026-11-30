@@ -1,0 +1,115 @@
+@startuml
+title UC7 — Confirm or Reject an Incoming Order\nDesign A: Application layers and main responsibilities
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+ FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+package "View" {
+ class "Kitchen incoming-order pages" as Pages <<boundary>> {
+  kitchen-orders.html
+  kitchen-order-details.html
+ }
+}
+
+package "Controller" {
+ class KitchenOrderController <<controller>> {
+  +showIncomingOrders(): String
+  +showOrder(orderId: Long): String
+  +submitDecision(request: KitchenDecisionRequest): String
+ }
+}
+
+package "Domain and services" {
+ class KitchenOrderService <<service>> {
+  +getIncomingOrders(accountId: Long): List<IncomingOrderSummary>
+  +getOrder(accountId: Long, orderId: Long): KitchenOrderDetails
+  +decideOrder(accountId: Long, request: KitchenDecisionRequest): KitchenDecisionResult
+ }
+ class KitchenOrderEligibilityService <<service>> {
+  +checkConfirmation(order: Order): KitchenConfirmationCheck
+ }
+}
+
+package "Data access" {
+ interface HubStaffRepository {
+  +findByAccountId(accountId: Long): Optional<HubStaff>
+ }
+ interface OrderRepository <<partial>> {
+  +findPlacedByHub(hubId: Long): List<Order>
+  +findById(orderId: Long): Optional<Order>
+  +saveIfVersionMatches(order: Order, expectedVersion: long): boolean
+ }
+ interface CatalogueRepository <<partial>> {
+  +findOfferingsByIds(offeringIds: List<Long>): List<HubOffering>
+ }
+}
+
+Pages ..> KitchenOrderController : submits / displays
+KitchenOrderController ..> KitchenOrderService : delegates
+KitchenOrderService ..> HubStaffRepository
+KitchenOrderService ..> OrderRepository
+KitchenOrderService ..> KitchenOrderEligibilityService
+KitchenOrderEligibilityService ..> CatalogueRepository
+
+note right of KitchenOrderService
+  Require an active KitchenStaff account and hub assignment.
+  Restrict lists, details and decisions to that staff member's hub.
+  Decide only while the Order is PLACED.
+
+  Confirm or reject the whole order.
+  Reject requires a reason; no silent item substitution.
+  Confirmation preserves accepted lines, prices and discounts.
+  It does not reserve another capacity slot.
+
+  Online-paid rejection creates a Pending full-refund request.
+  COD rejection creates no refund request.
+  Rejection does not automatically change menu availability.
+end note
+
+note bottom of KitchenOrderEligibilityService
+  Check all ordered offerings against current catalogue facts.
+  Require active brand/item and available offering at the order's hub.
+  Missing or unavailable items block confirmation.
+  Return affected lines and a readable explanation.
+  Rejection remains available without passing this check.
+  Prices are not recalculated by this service.
+end note
+
+note bottom of OrderRepository
+  Shared repository methods; existing methods are reused.
+  Conditional save checks the reviewed version,
+  persists the decision and increments version once.
+  A failed version condition saves no decision.
+end note
+
+legend bottom
+  Assigned owner: Huỳnh Lê Huy Hiển — 523K0039
+  AI-assisted design draft for team review.
+
+  Controller resolves accountId from the authenticated session.
+  Request data cannot choose the staff identity or authorised hub.
+  String results identify Thymeleaf views or redirects.
+  Dashed arrows show dependencies, not workflow order.
+
+  Partial overview: request, response and entity operations appear in Design B.
+  Additional shared collaborators include account/hub access checks,
+  payment, refund request, status-history, audit and decision-result repositories.
+  All decisions recheck access, hub membership, state and reviewed version.
+  Save order, history, audit, retry result and optional refund request atomically.
+  Failed saves leave persisted business records unchanged.
+
+  Preparation and marking Ready are supporting functions outside UC7.
+  Menu availability changes use the separate kitchen availability function.
+endlegend
+@enduml

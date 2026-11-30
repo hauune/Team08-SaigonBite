@@ -1,0 +1,165 @@
+@startuml
+title UC7 — Confirm or Reject an Incoming Order\nDesign B: Decision request, results and entity operations
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 40
+skinparam ranksep 45
+skinparam class {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+ FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class KitchenDecisionRequest <<request>> {
+ -orderId: Long
+ -reviewedVersion: long
+ -decision: KitchenDecision
+ -reason: String
+ -requestId: UUID
+}
+class KitchenDecisionResult <<response>> {
+ -orderId: Long
+ -decision: KitchenDecision
+ -status: OrderStatus
+ -version: long
+ -decidedAt: Instant
+ -reason: String
+ -refundRequestId: Long
+}
+class KitchenConfirmationCheck <<immutable value>> {
+ -eligible: boolean
+ -issues: List<ConfirmationIssue>
+}
+class ConfirmationIssue <<immutable value>> {
+ -orderLineId: Long
+ -message: String
+}
+class IncomingOrderSummary <<response>> {
+ -orderId: Long
+ -placedAt: Instant
+ -status: OrderStatus
+ -version: long
+ -lineCount: int
+ -totalAmount: BigDecimal
+}
+class KitchenOrderDetails <<response>> {
+ -orderId: Long
+ -hubId: Long
+ -placedAt: Instant
+ -status: OrderStatus
+ -version: long
+ -items: List<QuotedItem>
+ -amounts: PriceBreakdown
+ -confirmationCheck: KitchenConfirmationCheck
+}
+class Order <<entity, partial>> {
+ -orderId: Long
+ -status: OrderStatus
+ -version: long
+ +confirm(): void
+ +reject(): void
+}
+class RefundRequest <<entity, partial>> {
+ -refundRequestId: Long
+ -reasonType: RefundReasonType
+ -reasonDetails: String
+ -requestedAmount: BigDecimal
+ -requestedAt: Instant
+ -status: RefundRequestStatus
+ {static} +forKitchenRejection(payment: Payment, reason: String, time: Instant): RefundRequest
+}
+
+KitchenDecisionRequest -[hidden]right-> KitchenDecisionResult
+KitchenDecisionResult -[hidden]right-> KitchenConfirmationCheck
+KitchenDecisionRequest -[hidden]down-> IncomingOrderSummary
+KitchenDecisionResult -[hidden]down-> KitchenOrderDetails
+KitchenConfirmationCheck "1" *-- "0..*" ConfirmationIssue : issues
+IncomingOrderSummary -[hidden]down-> Order
+KitchenOrderDetails -[hidden]down-> RefundRequest
+
+note bottom of KitchenDecisionRequest
+  KitchenDecision: CONFIRM or REJECT.
+  Require orderId, reviewedVersion, decision and requestId.
+  REJECT requires a non-empty reason.
+  CONFIRM stores no rejection reason.
+  Staff identity and authorised hub come from the session
+  and current HubStaff assignment, never this request.
+end note
+
+note bottom of KitchenDecisionResult
+  CONFIRM returns CONFIRMED; refundRequestId absent.
+  REJECT returns REJECTED.
+  Online-paid rejection includes its Pending refund request ID;
+  COD rejection has no refund request ID.
+  decidedAt comes from saved decision history.
+  reason is absent for confirmation.
+  A successful retry returns the original saved result.
+end note
+
+note right of KitchenConfirmationCheck
+  Eligible means issues is empty.
+  Ineligible means at least one issue is present.
+  Each issue identifies an affected order line.
+  Explain missing/inactive catalogue records,
+  wrong-hub offerings or unavailable items.
+  Invalid hub/access is handled by service access checks.
+  This check never changes catalogue availability.
+end note
+
+note bottom of KitchenOrderDetails
+  Reuse UC3 QuotedItem and PriceBreakdown types.
+  Build independent copies from accepted order snapshots.
+  Display current confirmation issues separately.
+  Do not replace accepted names or prices with current catalogue values.
+  An earlier displayed eligibility result does not authorise a decision.
+  Recheck current facts when CONFIRM is submitted.
+end note
+
+note bottom of Order
+  confirm and reject require current PLACED status.
+  They set CONFIRMED or REJECTED respectively.
+  Preserve accepted lines, delivery and monetary snapshots.
+  Service verifies hub access, reviewed version and decision rules.
+  Conditional repository save increments version once.
+  History stores the decision reason, time and initiating account.
+end note
+
+note bottom of RefundRequest
+  Factory links the request to the order's online PAID payment.
+  Initial status PENDING; reasonType KITCHEN_REJECTION.
+  requestedAmount equals the full accepted payment amount.
+  Source Complaint and approval/processing fields start absent.
+  Service checks refund conflicts and available refundable amount
+  under transaction protection before creating the request.
+  Creating a request does not execute or complete a refund.
+end note
+
+legend bottom
+  Assigned owner: Huỳnh Lê Huy Hiển — 523K0039
+  AI-assisted design draft for team review.
+
+  Existing Order and RefundRequest are shared entities, not new classes.
+  The refund class shows selected attributes and the new UC7 factory only.
+  Enum constants map to the display labels in the shared state models.
+  Fields are private; constructors/accessors are omitted.
+  BigDecimal represents VND amounts; Instant represents timestamps.
+
+  One decision applies to the whole order; no partial confirmation.
+  Confirmation changes neither prices nor occupied workload slots.
+  Rejection releases workload through REJECTED status,
+  preserves voucher usage history and restores no voucher allowance.
+
+  Save decision, version, history, audit, optional refund request
+  and successful request result in one transaction.
+  Bind requestId to the initiating account, order, decision,
+  reviewed version and original reason; refuse mismatched reuse.
+  Check saved success before current state/version checks,
+  after authenticating and verifying current hub access.
+  Failed saves leave business records unchanged.
+endlegend
+@enduml

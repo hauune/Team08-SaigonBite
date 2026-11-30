@@ -1,0 +1,92 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title SaigonBite domain model Customers catalogue and orders
+abstract class Customer {
+customerId
+displayName
+}
+class LocalCustomer {
+vietnameseMobileNumber
+}
+class TouristCustomer {
+passportDetails
+email
+}
+class DeliveryAddress {
+addressId
+recipientName
+contactDetails
+addressText
+latitude
+longitude
+}
+class Hub {
+hubId
+name
+capacity
+status
+}
+class Brand {
+brandId
+name
+description
+status
+}
+class MenuItem {
+itemId
+name
+description
+currentPrice
+status
+}
+class HubOffering {
+offeringId
+isAvailable
+}
+class Order {
+orderId
+placedAt
+status
+recipientNameSnapshot
+deliveryAddressSnapshot
+foodSubtotal
+quietDiscountAmount
+voucherDiscountAmount
+deliveryFee
+totalAmount
+}
+class OrderLine {
+orderLineId
+itemNameSnapshot
+unitPriceSnapshot
+quantity
+lineSubtotal
+}
+Customer <|-- LocalCustomer
+Customer <|-- TouristCustomer
+Customer "1" -- "0..*" DeliveryAddress : maintains
+Customer "1" -- "0..*" Order : places
+Hub "1" -- "0..*" Order : fulfils
+Hub "1" -- "0..*" HubOffering : offers
+Brand "1" -- "0..*" MenuItem : contains
+MenuItem "1" -- "0..*" HubOffering : available through
+Order "1" *-- "1..*" OrderLine : contains
+HubOffering "1" -- "0..*" OrderLine : referenced by
+note bottom of OrderLine
+All order lines refer to the same hub.
+quantity > 0; accepted names and prices are snapshots.
+At most one offering per Hub and MenuItem pair.
+end note
+
+legend bottom
+Assigned ownership: Team08: 523K0038, 523K0039, 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

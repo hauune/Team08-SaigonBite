@@ -1,0 +1,80 @@
+@startuml
+title UC3 — Place an Order\nDesign E1: Customer and catalogue repositories
+
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 55
+skinparam ranksep 60
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+interface CustomerRepository {
+  +findById(customerId: Long): Optional<Customer>
+}
+
+interface HubRepository {
+  +findById(hubId: Long): Optional<Hub>
+}
+
+interface CatalogueRepository {
+  +findOfferingsByHub(hubId: Long): List<HubOffering>
+  +findOfferingsByIds(offeringIds: List<Long>): List<HubOffering>
+}
+
+interface VoucherRepository {
+  +findById(voucherId: Long): Optional<Voucher>
+  +findByCode(code: String): Optional<Voucher>
+  +countConsumedUsages(voucherId: Long): int
+}
+
+CustomerRepository -[hidden]right-> HubRepository
+CustomerRepository -[hidden]down-> CatalogueRepository
+HubRepository -[hidden]down-> VoucherRepository
+CatalogueRepository -[hidden]right-> VoucherRepository
+
+note bottom of CustomerRepository
+  Return customer type and profile details
+  needed for checkout eligibility.
+  Caller verifies authenticated ownership.
+end note
+
+note bottom of HubRepository
+  Return current hub status, location and capacity.
+  Missing or inactive hubs cannot accept checkout.
+end note
+
+note bottom of CatalogueRepository
+  Load offering availability and its linked
+  MenuItem and Brand, including status and price.
+
+  Final validation checks every requested ID exists,
+  belongs to the selected hub and is orderable.
+  A returned list is not proof of eligibility.
+end note
+
+note bottom of VoucherRepository
+  Code lookup ignores case and outer spaces.
+  Count historical Order + Voucher usage pairs once.
+  Eligibility rules are evaluated by VoucherService.
+  Usage-saving method appears in Design E2.
+end note
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  Optional.empty represents a missing record.
+  Interfaces are implemented using SQLite data access.
+  Prepared statements bind user-provided parameters.
+  Repository reads do not commit transactions.
+  Methods shown are the UC3 subset of each repository.
+endlegend
+@enduml

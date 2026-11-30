@@ -1,0 +1,44 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC16 implementation interaction generate and export
+actor "Manager" as A
+boundary "home / quote / report template" as V
+control DemoController as C
+control DemoService as S
+participant Store as T
+database SQLite as DB
+A -> V: enter request and submit
+V -> C: protected request; mutations use POST + CSRF
+C -> S: report / snapshot / csv
+S -> T: read or write callback
+T -> DB: open connection; foreign_keys ON
+T -> DB: start consistent read / write transaction
+S -> DB: read permitted source records or owned snapshot
+S -> S: aggregate report / encode stored CSV values
+opt report generation
+S -> DB: insert report_snapshots with results and metadata
+end
+T -> DB: COMMIT or rollback on error
+DB --> T: result
+T --> S: callback result or refusal
+S --> C: result
+C --> V: redirect / view / CSV response
+V --> A: current authorized display
+note over C,DB
+Methods are grouped for readability.
+Reporting permission; eligible hub and dates; owner access on snapshot and each export; workload ignores dates.
+Quoted-data and actor checks occur before protected changes.
+end note
+
+legend bottom
+Assigned ownership: 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

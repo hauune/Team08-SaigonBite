@@ -1,0 +1,28 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title RefundRequest lifecycle supporting UC5 and UC7
+[*] --> Pending : prepaid cancellation / rejection
+Pending --> Approved : Office Staff approval
+Approved --> Completed : simulated success
+Approved --> Failed : simulated failure
+Failed --> Completed : successful retry
+Failed --> Failed : failed retry
+Completed --> [*]
+note right of Completed
+Only full cancellation/rejection refunds implemented.
+Failed attempts do not increase refunded amount.
+Completed requests cannot refund twice.
+Complaint-based partial decisions remain proposed scope.
+end note
+legend bottom
+Assigned ownership: 523K0039
+AI-assisted model for team review
+endlegend
+@enduml

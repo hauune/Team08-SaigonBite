@@ -1,0 +1,43 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC7 Confirm or Reject an Incoming Order activity
+|Kitchen Staff|
+start
+:Open incoming queue for assigned hub;
+|SaigonBite System|
+:Review complete order, accepted lines and\nversion;
+|Kitchen Staff|
+:Choose Confirm or Reject with reason;
+|SaigonBite System|
+:Recheck hub permission, Placed status and\nreviewed version;
+|SaigonBite System|
+:For confirmation recheck all items remain\norderable;
+|SaigonBite System|
+if (Checks pass and save succeeds?) then (yes)
+else (no)
+:Explain refusal, conflict or save error;
+:Rollback changes; preserve earlier facts;
+stop
+endif
+:Save whole-order decision, history and\neligible full-refund request;
+|SaigonBite System|
+:Return current status to staff and\ncustomer;
+stop
+note right
+Alternatives: Wrong hub; stale state or version; archived or
+unavailable item; blank rejection reason; save failure;
+duplicate decision
+end note
+
+legend bottom
+Assigned ownership: 523K0039
+AI-assisted model for team review
+endlegend
+@enduml

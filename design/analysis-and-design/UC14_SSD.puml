@@ -1,0 +1,39 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC14 Manage Brands and Menu Items system sequence
+actor "Menu Administrator" as A
+participant "SaigonBite System" as S
+note over A,S: Entry: authenticated actor; role and record access checked on each request
+A -> S: searchCatalogue(searchText, filters)
+S --> A: permitted details, current state or validation error
+opt create, update or archive selected
+A -> S: prepareOperation(operation, targetId)
+S --> A: form or archival warning and version
+end
+A -> S: submitOperation(operation, targetId, details, version, requestId)
+alt permission or ownership denied
+S --> A: refuse without protected details
+else same authorized request already succeeded
+S --> A: saved result and current authorized state
+else invalid state, filters, data or reviewed version
+S --> A: explain validation error or conflict
+else valid new request
+alt operation succeeds
+S --> A: saved result and current details
+else operation fails
+S --> A: error; no partial business changes
+end
+end
+
+legend bottom
+Assigned ownership: 523K0038
+AI-assisted model for team review
+endlegend
+@enduml

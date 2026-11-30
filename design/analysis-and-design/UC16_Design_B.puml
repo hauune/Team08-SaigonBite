@@ -1,0 +1,176 @@
+@startuml
+title UC16 — Produce Management Reports\nDesign B: Request, snapshot, report results and CSV download
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+ FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class ReportRequest <<request>> {
+ -reportType: ReportType
+ -hubId: Long
+ -startDate: LocalDate
+ -endDate: LocalDate
+}
+class ReportOptions <<response>> {
+ -reportTypes: Set<ReportType>
+ -hubChoices: List<HubChoice>
+}
+class HubChoice <<immutable value>> {
+ -hubId: Long
+ -hubName: String
+}
+class ReportSnapshot <<entity, immutable>> {
+ -snapshotId: UUID
+ -generatedByAccountId: Long
+ -reportType: ReportType
+ -hubFilter: Long
+ -hubFilterLabel: String
+ -startDate: LocalDate
+ -endDate: LocalDate
+ -dateBasis: String
+ -timeZoneId: String
+ -generatedAt: Instant
+ -noData: boolean
+ -results: ReportResults
+ -exclusionDetails: List<ReportExclusion>
+}
+interface ReportResults <<immutable value>>
+class SalesResults <<immutable value>> {
+ -deliveredOrderCount: int
+ -foodSalesAfterDiscounts: BigDecimal
+ -completedRefundCount: int
+ -completedRefundAmount: BigDecimal
+}
+class WorkloadResults <<immutable value>> {
+ -hubs: List<HubWorkloadRow>
+}
+class HubWorkloadRow <<immutable value>> {
+ -hubId: Long
+ -hubName: String
+ -activeOrderCount: int
+ -capacity: int
+ -utilisationPercent: BigDecimal
+ -category: WorkloadCategory
+}
+class DeliveryResults <<immutable value>> {
+ -deliveredCount: int
+ -failedCount: int
+ -successRatePercent: BigDecimal
+ -durationSampleCount: int
+ -averageSuccessfulDurationMinutes: BigDecimal
+ -excludedDurationCount: int
+}
+class ReportExclusion <<immutable value>> {
+ -measure: String
+ -excludedCount: int
+ -reason: String
+}
+class CsvDownload <<response>> {
+ -fileName: String
+ -contentType: String
+ -content: byte[]
+}
+
+ReportRequest -[hidden]right-> ReportOptions
+ReportOptions -[hidden]right-> CsvDownload
+ReportRequest -[hidden]down-> ReportSnapshot
+ReportOptions "1" *-- "0..*" HubChoice : choices
+ReportSnapshot "1" *-- "1" ReportResults : results
+ReportSnapshot "1" *-- "0..*" ReportExclusion : exclusions
+SalesResults ..|> ReportResults
+WorkloadResults ..|> ReportResults
+DeliveryResults ..|> ReportResults
+WorkloadResults "1" *-- "0..*" HubWorkloadRow : hubs
+
+note left of ReportRequest
+ ReportType: SALES, HUB_WORKLOAD, DELIVERY_PERFORMANCE.
+ hubId absent means all authorised hubs.
+ Sales/Delivery require both dates with startDate <= endDate.
+ Workload ignores posted dates; stored dates are absent.
+ Identity, generation time, prices and calculated measures
+ never come from the request.
+end note
+
+note left of ReportSnapshot
+ New snapshot ID for every successful generation.
+ Store filters, labels, results, exclusions and date basis together.
+ Owned by the generating Manager account.
+ No setters or mutation after construction.
+ Capture hub names/labels so later renaming does not relabel old reports.
+ Store deep copies of result values and collections.
+
+ timeZoneId = Asia/Ho_Chi_Minh.
+ Sales dateBasis records delivery-completion and refund-completion dates.
+ Delivery dateBasis records final-outcome dates.
+ Workload dateBasis records a current workload snapshot with no date range.
+end note
+
+note bottom of SalesResults
+ Include DELIVERED orders by delivery-completion time.
+ Food sales = sum(foodSubtotal - quietDiscountAmount
+ - voucherDiscountAmount); delivery fees are excluded.
+ Completed refunds are a separate total by refund-completion time,
+ even if the original delivery was outside the selected period.
+ Do not subtract refunds silently from the food-sales measure.
+end note
+
+note bottom of HubWorkloadRow
+ Active: PLACED, CONFIRMED, PREPARING and READY.
+ utilisationPercent = activeOrderCount / capacity * 100.
+ Classify using unrounded values:
+ QUIET below 40%; FULL at/above 100%; otherwise NORMAL.
+ capacity must be positive; invalid source capacity is a generation error.
+ Zero active orders is a valid row, not missing data.
+end note
+
+note bottom of DeliveryResults
+ Include DELIVERED and DELIVERY_FAILED by final outcome time.
+ successRatePercent = deliveredCount / (deliveredCount + failedCount) * 100.
+ Average duration uses delivered jobs with valid pickup/outcome times only.
+ Duration runs from pickup to successful delivery completion.
+ Invalid durations affect only the duration sample, not success counts.
+ Zero denominator/sample means the corresponding BigDecimal is absent,
+ rendered as N/A, never as zero.
+end note
+
+note bottom of CsvDownload
+ contentType = text/csv; charset=UTF-8.
+ Include metadata, headings, displayed values and exclusions.
+ Build from this stored snapshot, never newer business data.
+ Return defensive copies of bytes to preserve value immutability.
+end note
+
+legend bottom
+ Assigned owner: Châu Gia Huy — 523K0041
+ AI-assisted design draft for team review.
+
+ ReportSnapshot is the shared reporting entity with selected design attributes added.
+ Results, rows, choices and exclusions are immutable value objects, not business tables.
+ Composition indicates exclusive value ownership; use copies if reused elsewhere.
+ Constructors/read-only accessors and persistence mapping are omitted.
+
+ Empty reports still produce a snapshot: zero counts/totals and N/A undefined measures.
+ Sales noData is true only when both delivered-order and completed-refund sets are empty.
+ Delivery noData is true when deliveredCount + failedCount = 0.
+ Workload noData is true when no hub rows match; quiet/zero-order hubs still appear.
+ ReportExclusion identifies a measure, reason and count for excluded records.
+ An empty exclusion list means no disclosed exclusions.
+
+ Use BigDecimal for money, ratios and durations; counts use int.
+ Round display ratios/durations consistently for screen and CSV;
+ retain source precision for calculation and workload classification.
+ Null LocalDate/Long/BigDecimal fields represent documented optional values.
+ generatedAt is server-controlled; client dates are resolved in the stored time zone.
+ Existing snapshots are immutable and accessible only to their generating authorised Manager.
+endlegend
+@enduml

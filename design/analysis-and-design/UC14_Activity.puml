@@ -1,0 +1,45 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC14 Manage Brands and Menu Items activity
+|Menu Administrator|
+start
+:Search or view brands, items and hub\nofferings;
+|Menu Administrator|
+:Choose Create, Update or Archive;
+|SaigonBite System|
+:Load current active target and reviewed\nversion if required;
+|SaigonBite System|
+:Enter details or review affected-record\narchive warning;
+|SaigonBite System|
+:Submit or explicitly confirm archival;
+|SaigonBite System|
+:Recheck permission, normalized uniqueness,\nactive parents and version;
+|SaigonBite System|
+if (Checks pass and save succeeds?) then (yes)
+else (no)
+:Explain refusal, conflict or save error;
+:Rollback changes; preserve earlier facts;
+stop
+endif
+:Save catalogue changes, offering changes,\ncascade and audit atomically;
+|SaigonBite System|
+:Display saved catalogue details and status;
+stop
+note right
+Alternatives: Duplicate or empty name; non-positive price;
+inactive parent; missing active hub on create; archived
+target; version conflict; abandon; duplicate replay
+end note
+
+legend bottom
+Assigned ownership: 523K0038
+AI-assisted model for team review
+endlegend
+@enduml

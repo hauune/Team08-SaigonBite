@@ -1,0 +1,196 @@
+@startuml
+title UC14 — Manage Brands and Menu Items\nDesign B: Requests, results and catalogue entity operations
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+ FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class BrandOperationRequest <<request>> {
+ -operation: CatalogueOperation
+ -brandId: Long
+ -reviewedVersion: Long
+ -name: String
+ -description: String
+ -requestId: UUID
+}
+class ItemOperationRequest <<request>> {
+ -operation: CatalogueOperation
+ -itemId: Long
+ -reviewedVersion: Long
+ -brandId: Long
+ -name: String
+ -description: String
+ -price: BigDecimal
+ -hubOfferings: List<HubAvailabilityInput>
+ -requestId: UUID
+}
+class HubAvailabilityInput <<request value>> {
+ -hubId: Long
+ -available: boolean
+}
+class BrandOperationResult <<response>> {
+ -operation: CatalogueOperation
+ -brandId: Long
+ -savedVersion: long
+ -savedStatus: CatalogueStatus
+ -affectedItemCount: int
+ -completedAt: Instant
+}
+class ItemOperationResult <<response>> {
+ -operation: CatalogueOperation
+ -itemId: Long
+ -brandId: Long
+ -savedVersion: long
+ -savedStatus: CatalogueStatus
+ -completedAt: Instant
+}
+
+class Brand <<entity>> {
+ -brandId: Long
+ -name: String
+ -nameKey: String
+ -description: String
+ -status: CatalogueStatus
+ -version: long
+ {static} +create(name: String, description: String): Brand
+ +revise(name: String, description: String): void
+ +archive(): void
+}
+class MenuItem <<entity>> {
+ -itemId: Long
+ -name: String
+ -nameKey: String
+ -description: String
+ -currentPrice: BigDecimal
+ -status: CatalogueStatus
+ -version: long
+ {static} +create(brand: Brand, name: String, description: String, price: BigDecimal): MenuItem
+ +revise(name: String, description: String, price: BigDecimal): void
+ +archive(): void
+}
+class HubOffering <<entity>> {
+ -offeringId: Long
+ -isAvailable: boolean
+ {static} +create(hub: Hub, item: MenuItem, available: boolean): HubOffering
+ +setAvailable(available: boolean): void
+}
+class Hub <<reference>> {
+ -hubId: Long
+ -status: HubStatus
+}
+
+BrandOperationRequest -[hidden]right-> ItemOperationRequest
+ItemOperationRequest -[hidden]right-> HubAvailabilityInput
+BrandOperationRequest -[hidden]down-> BrandOperationResult
+ItemOperationRequest -[hidden]down-> ItemOperationResult
+BrandOperationResult -[hidden]down-> Brand
+ItemOperationResult -[hidden]down-> MenuItem
+Brand "1" -- "0..*" MenuItem : contains
+MenuItem "1" -- "0..*" HubOffering : offered through
+Hub "1" -- "0..*" HubOffering : offers
+
+note bottom of BrandOperationRequest
+ CREATE: target ID/version absent; supply name and description.
+ UPDATE: target ID/version and proposed details required.
+ ARCHIVE: target ID/version required; details absent.
+ All operations require a new requestId for a revised submission.
+ An unchanged retry reuses its original requestId.
+end note
+
+note right of ItemOperationRequest
+ CREATE: item ID/version absent; active brandId required.
+ UPDATE: item ID/version required; brandId absent and brand fixed.
+ CREATE/UPDATE require name, description, price > 0
+ and an explicit hub-offering selection without duplicate hub IDs.
+ ARCHIVE: item ID/version required; editing fields absent.
+
+ CREATE selects at least one active hub.
+ New or newly enabled offerings require an active hub.
+ Existing offerings may be disabled even if their hub is inactive.
+ Omitted existing offerings are disabled, never deleted.
+ No brand reassignment or archived-record restoration.
+end note
+
+note bottom of BrandOperationResult
+ savedStatus/version describe the operation when committed.
+ affectedItemCount is the number archived by a brand cascade;
+ it is zero for CREATE/UPDATE.
+ A successful retry returns this original operation result.
+ Load current brand details separately for current status.
+end note
+
+note bottom of ItemOperationResult
+ savedStatus/version describe the committed operation.
+ A successful retry returns this original operation result.
+ Load current item details separately, including hub offerings.
+ Do not present a historical result as current catalogue state.
+end note
+
+note bottom of Brand
+ CREATE starts ACTIVE at version 0.
+ revise/archive require ACTIVE status.
+ nameKey uses the agreed case-insensitive, trimmed-name rule.
+ Keep archived names in the uniqueness constraint.
+ Service coordinates archival of all active child items;
+ Brand.archive() alone does not perform database writes.
+end note
+
+note bottom of MenuItem
+ CREATE starts ACTIVE at version 0.
+ revise/archive require ACTIVE status.
+ Service verifies active parent brand when creating/updating.
+ Unique nameKey per brand includes archived items.
+ Brand association cannot change after creation.
+ currentPrice is shared across all hub offerings.
+ Archival prevents new ordering at every hub.
+end note
+
+note bottom of HubOffering
+ Unique Hub + MenuItem pair; preserve historical references.
+ Service validates hub/brand/item conditions before enabling.
+ Item version guards offering changes in the same transaction.
+ Archival need not rewrite isAvailable: orderability also
+ requires active brand, item and hub.
+end note
+
+legend bottom
+ Assigned owner: Nguyễn Trung Hậu — 523K0038
+ AI-assisted design draft for team review.
+
+ CatalogueOperation: CREATE, UPDATE, ARCHIVE.
+ CatalogueStatus: ACTIVE, ARCHIVED.
+ Existing entities are shared across model views.
+ nameKey is a derived persistence value, never trusted client input.
+ IDs, status and version are server-controlled except reviewed references.
+ Long reviewedVersion is nullable for CREATE; long savedVersion is required.
+ Fields are private; constructors/accessors are omitted.
+
+ Summary/detail/form response projections named in Design A
+ contain authorised entity details, reviewed versions and permitted actions.
+ Brand archive forms include affected menu items;
+ item forms include active hub choices and existing offering states.
+ Archived records are shown read-only.
+
+ Brand description may be empty; item description is required.
+ Updates exclude the target record itself from duplicate-name checks.
+ Successful conditional updates increment the entity version once.
+ Brand archival increments the brand and each newly archived item version.
+ Preserve existing orders and accepted names/prices.
+
+ Save all affected records, audit and operation result atomically.
+ Bind successful requestId to account, target type, operation and original payload.
+ Check saved success after permission checks and before new validation.
+ Retry responses include original result and separately loaded current details.
+ Failed saves leave persisted business records unchanged.
+endlegend
+@enduml

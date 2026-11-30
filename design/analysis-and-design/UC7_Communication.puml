@@ -1,0 +1,36 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC7 numbered communication diagram
+left to right direction
+object ":View" as V
+object ":Controller" as C
+object ":KitchenOrderService" as S
+object ":Domain records" as D
+object ":Repository ports" as R
+V --> C : 1 submit actor input
+C --> S : 1.1 delegate authenticated identity
+S --> R : 1.2 read current scope and replay result
+S --> D : 1.3 validate invariants
+S --> R : 1.4 persist accepted facts
+R --> S : 1.5 committed result or rollback
+S --> C : 1.6 result or conflict
+C --> V : 1.7 display / redirect
+note bottom of S
+Proposed responsibilities for UC7.
+One service-owned transaction covers writes.
+Repositories do not independently commit.
+Current prototype consolidates this into DemoService and Store.
+end note
+
+legend bottom
+Assigned ownership: 523K0039
+AI-assisted model for team review
+endlegend
+@enduml

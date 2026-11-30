@@ -1,0 +1,85 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title SaigonBite domain model Delivery and COD custody
+class Hub {
+hubId
+name
+}
+class HubStaff {
+staffId
+displayName
+}
+class Shipper {
+shipperId
+displayName
+status
+}
+class Order {
+orderId
+status
+}
+class DeliveryJob {
+jobId
+assignedAt
+status
+pickedUpAt
+outcomeAt
+failureReason
+failureNotes
+}
+class ContactAttempt {
+attemptId
+attemptedAt
+channel
+outcome
+notes
+}
+class Payment {
+paymentId
+method
+status
+amount
+}
+class CODCashCollection {
+collectionId
+amount
+collectedAt
+custodyStatus
+}
+class CashHandover {
+handoverId
+handedOverAt
+totalAmount
+}
+Hub "1" -- "0..*" HubStaff : assigns
+Hub "1" -- "0..*" Order : fulfils
+Order "1" -- "0..1" DeliveryJob : has
+Shipper "1" -- "0..*" DeliveryJob : assigned to
+HubStaff "1" -- "0..*" DeliveryJob : assigns
+DeliveryJob "1" *-- "0..*" ContactAttempt : records
+Order "1" -- "1" Payment : has
+DeliveryJob "1" -- "0..1" CODCashCollection : produces
+Payment "1" -- "0..1" CODCashCollection : settled through
+CashHandover "0..1" -- "1..*" CODCashCollection : includes
+Shipper "1" -- "0..*" CashHandover : hands over
+Hub "1" -- "0..*" CashHandover : receives at
+HubStaff "1" -- "0..*" CashHandover : records receipt
+note bottom of CODCashCollection
+Successful COD delivery only; full payment amount.
+Payment and job concern the same order.
+Each collection joins at most one full handover.
+Receiving staff, hub and shipper must match the collection.
+end note
+
+legend bottom
+Assigned ownership: Team08: 523K0038, 523K0039, 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

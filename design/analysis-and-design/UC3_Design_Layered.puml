@@ -1,0 +1,146 @@
+@startuml
+title UC3 — Place an Order\nLayered Design Class Diagram: Overview
+
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+package "View" #FFF8E8 {
+  class "Checkout pages" as Pages <<boundary>> {
+    menu.html
+    checkout.html
+    payment-simulation.html
+    order-confirmation.html
+  }
+}
+
+package "Controller" #F1F4F8 {
+  class OrderController <<controller>> {
+    +showMenu(hubId: Long): String
+    +showCheckout(): String
+    +requestQuotation(request: CheckoutRequest): String
+    +choosePaymentMethod(request: PaymentSelectionRequest): String
+    +simulatePayment(request: PaymentSimulationRequest): String
+    +submitOrder(request: PlaceOrderRequest): String
+  }
+}
+
+package "Domain and services" #F0F7F5 {
+  class CheckoutService <<service>> {
+    +createQuotation(customerId: Long, request: CheckoutRequest): CheckoutQuotation
+    +getPaymentMethods(customerId: Long): Set<PaymentMethod>
+    +choosePaymentMethod(customerId: Long, request: PaymentSelectionRequest): PaymentMethod
+    +simulatePayment(customerId: Long, request: PaymentSimulationRequest): SimulationOutcome
+    +placeOrder(customerId: Long, request: PlaceOrderRequest): OrderConfirmation
+  }
+
+  class PricingService <<service>> {
+    +calculatePrice(input: PricingInput): PriceBreakdown
+  }
+
+  class HubCapacityService <<service>> {
+    +getWorkload(hubId: Long): HubWorkload
+    +canAcceptOrder(hubId: Long): boolean
+  }
+
+  class VoucherService <<service>> {
+    +validateVoucher(code: String, customerId: Long, foodSubtotal: BigDecimal, time: Instant): VoucherEligibility
+  }
+
+  class DistanceService <<service>> {
+    +calculateKm(hub: Location, destination: Location): BigDecimal
+  }
+
+  class Order <<entity>>
+  class OrderLine <<entity>>
+  class Payment <<entity>>
+  class VoucherUsage <<entity>>
+  class OrderStatusHistory <<entity>>
+
+  Order "1" *-- "1..*" OrderLine
+  Order "1" -- "1" Payment
+  Order "1" -- "0..*" VoucherUsage
+  Order "1" *-- "1..*" OrderStatusHistory
+}
+
+package "Data access" #F1F4F8 {
+  interface CustomerRepository
+  interface CatalogueRepository
+  interface HubRepository
+  interface OrderRepository
+  interface VoucherRepository
+  interface PaymentRepository
+  interface OrderHistoryRepository
+  interface CheckoutAttemptRepository
+  interface CheckoutQuotationRepository
+}
+
+Pages ..> OrderController : submits / displays
+OrderController ..> CheckoutService : delegates
+
+CheckoutService ..> PricingService
+CheckoutService ..> HubCapacityService
+CheckoutService ..> VoucherService
+CheckoutService ..> DistanceService
+CheckoutService ..> Order : constructs
+CheckoutService ..> Payment : constructs
+CheckoutService ..> VoucherUsage : constructs if used
+CheckoutService ..> OrderStatusHistory : records initial state
+
+CheckoutService ..> CustomerRepository
+CheckoutService ..> CatalogueRepository
+CheckoutService ..> HubRepository
+CheckoutService ..> OrderRepository
+CheckoutService ..> PaymentRepository
+CheckoutService ..> OrderHistoryRepository
+CheckoutService ..> CheckoutAttemptRepository
+CheckoutService ..> CheckoutQuotationRepository
+
+HubCapacityService ..> HubRepository
+HubCapacityService ..> OrderRepository
+VoucherService ..> VoucherRepository
+CheckoutService ..> VoucherRepository : saves accepted usage
+
+note right of CheckoutService
+  placeOrder coordinates one transaction.
+  Recheck ownership, quote, status and eligibility.
+  Return any prior accepted attempt result first.
+  Save all related records or none.
+
+  Capacity/voucher checks require concurrency control.
+  canAcceptOrder alone does not reserve a slot.
+end note
+
+note bottom of CheckoutQuotationRepository
+  Added to retain server-side quotations,
+  permitted payment selection and simulation result.
+  Each quotation belongs to one customer.
+  Acceptance consumes that quotation.
+end note
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  Dashed arrow: uses another class/interface.
+  Filled diamond: whole-part ownership.
+  Repository interfaces receive SQLite implementations later.
+
+  Controller String returns identify Thymeleaf views or redirects.
+  Customer identity comes from the authenticated session.
+  DTO/value-type details and repository methods appear in companion diagrams.
+  Only selected entity relationships are repeated here.
+endlegend
+@enduml

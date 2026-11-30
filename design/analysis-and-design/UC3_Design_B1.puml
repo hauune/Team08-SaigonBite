@@ -1,0 +1,103 @@
+@startuml
+title UC3 — Place an Order\nDesign B1: Order and order lines
+
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 45
+skinparam ranksep 45
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class Customer <<reference>> {
+  -customerId: Long
+}
+
+class Hub <<reference>> {
+  -hubId: Long
+}
+
+class Order <<entity>> {
+  -orderId: Long
+  -placedAt: Instant
+  -status: OrderStatus
+  -version: long
+  -recipientNameSnapshot: String
+  -contactDetailsSnapshot: String
+  -deliveryAddressSnapshot: String
+  -deliveryLatitude: BigDecimal
+  -deliveryLongitude: BigDecimal
+  -deliveryDistanceKm: BigDecimal
+  -foodSubtotal: BigDecimal
+  -quietDiscountAmount: BigDecimal
+  -voucherDiscountAmount: BigDecimal
+  -deliveryFee: BigDecimal
+  -totalAmount: BigDecimal
+  --
+  +{static} createPlaced(customer: Customer, hub: Hub, quotation: CheckoutQuotation): Order
+  +calculateFoodSubtotal(): BigDecimal
+  +calculateTotal(): BigDecimal
+}
+
+class OrderLine <<entity>> {
+  -orderLineId: Long
+  -itemNameSnapshot: String
+  -unitPriceSnapshot: BigDecimal
+  -quantity: int
+  -lineSubtotal: BigDecimal
+  --
+  +{static} fromQuotedItem(item: QuotedItem): OrderLine
+  +calculateSubtotal(): BigDecimal
+}
+
+class HubOffering <<reference>> {
+  -offeringId: Long
+}
+
+Customer "1" -- "0..*" Order : customer
+Hub "1" -- "0..*" Order : hub
+Order "1" *-- "1..*" OrderLine : lines
+HubOffering "1" -- "0..*" OrderLine : offering
+
+note right of Order
+  createPlaced copies server-validated quotation facts.
+  Initial status = PLACED; version = 0.
+
+  foodSubtotal = sum of line subtotals.
+  totalAmount = foodSubtotal - quietDiscountAmount
+  - voucherDiscountAmount + deliveryFee.
+
+  Accepted totals must match the quotation.
+  Later menu/address changes do not alter snapshots.
+end note
+
+note bottom of OrderLine
+  quantity > 0; unit price > 0.
+  lineSubtotal = unitPriceSnapshot x quantity.
+  All offerings belong to the order's hub.
+  Preserve archived catalogue references.
+end note
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  - private attribute; + public method; underlined = static.
+  BigDecimal: money and decimal coordinate/distance values.
+  Instant: timestamps. Long: persisted identifiers.
+  version supports optimistic concurrency checks.
+
+  Associations represent object references; foreign-key mapping comes later.
+  Reference classes show selected attributes only.
+  CheckoutQuotation and QuotedItem are defined in Design C.
+  Getters and persistence construction are omitted for readability.
+  OrderStatus values follow the existing Order state machine.
+endlegend
+@enduml

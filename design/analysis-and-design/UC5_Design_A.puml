@@ -1,0 +1,115 @@
+@startuml
+title UC5 — Edit or Cancel an Order\nDesign A: Application layers and main responsibilities
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+package "View" {
+  class "Order management pages" as Pages <<boundary>> {
+    order-details.html
+    order-edit.html
+    order-cancel.html
+  }
+}
+
+package "Controller" {
+  class OrderManagementController <<controller>> {
+    +showOrder(orderId: Long): String
+    +showEditForm(orderId: Long): String
+    +requestEditQuotation(orderId: Long, request: OrderEditRequest): String
+    +submitEdit(request: UpdateOrderRequest): String
+    +showCancellation(orderId: Long): String
+    +cancelOrder(request: CancelOrderRequest): String
+  }
+}
+
+package "Domain and services" {
+  class OrderModificationService <<service>> {
+    +getOrder(customerId: Long, orderId: Long): OrderConfirmation
+    +createEditQuotation(customerId: Long, orderId: Long, request: OrderEditRequest): OrderEditQuotation
+    +updateOrder(customerId: Long, request: UpdateOrderRequest): OrderConfirmation
+    +cancelOrder(customerId: Long, request: CancelOrderRequest): CancellationResult
+  }
+
+  class PricingService <<reference>>
+  class DistanceService <<reference>>
+  class VoucherService <<reference>>
+  class HubCapacityService <<partial>> {
+    +getWorkloadForEdit(hubId: Long, orderId: Long): HubWorkload
+  }
+}
+
+package "Data access" {
+  interface OrderRepository <<partial>> {
+    +findById(orderId: Long): Optional<Order>
+    +saveIfVersionMatches(order: Order, expectedVersion: long): boolean
+    +countActiveByHubExcludingOrder(hubId: Long, orderId: Long): int
+  }
+  interface OrderEditQuotationRepository {
+    +findById(quotationId: UUID): Optional<OrderEditQuotation>
+    +save(quotation: OrderEditQuotation): void
+  }
+}
+
+Pages ..> OrderManagementController : submits / displays
+OrderManagementController ..> OrderModificationService : delegates
+OrderModificationService ..> PricingService
+OrderModificationService ..> DistanceService
+OrderModificationService ..> VoucherService
+OrderModificationService ..> HubCapacityService
+OrderModificationService ..> OrderRepository
+OrderModificationService ..> OrderEditQuotationRepository
+HubCapacityService ..> OrderRepository
+
+note right of OrderModificationService
+  Check authenticated ownership on every request.
+  Edit and cancel only while the Order is PLACED.
+
+  Edit quotation uses current catalogue and pricing rules.
+  The order's hub and payment method remain fixed.
+  Exclude this order from quiet-hub workload calculation.
+
+  Online-paid edits must preserve the accepted total.
+  COD edits may change the amount due.
+  Cancellation of an online-paid order creates
+  a Pending full-refund request; it does not process a refund.
+end note
+
+note bottom of OrderRepository
+  These are additional methods on the shared repository.
+  Conditional save updates the order and lines together,
+  increments version once and reports a version conflict.
+  A failed condition leaves all changes unsaved.
+end note
+
+legend bottom
+  Assigned owner: Huỳnh Lê Huy Hiển — 523K0039
+  AI-assisted design draft for team review.
+
+  Controller obtains customerId from the signed-in session.
+  String results identify Thymeleaf views or redirects.
+  Dashed arrows show dependencies, not workflow order.
+
+  Partial overview: request/result types and entity operations
+  are defined in the companion UC5 design view.
+  Existing Order, OrderLine, Payment, VoucherUsage and history classes are reused.
+  Further persistence collaborators include customer/catalogue, payment,
+  voucher usage, refund request, history, audit and operation-result repositories.
+
+  Accepted edits preserve order identity and PLACED status.
+  Save affected records, version and retry result in one transaction.
+  Recheck ownership, state, reviewed version and quotation facts before saving.
+  Viewing a record or abandoning an operation saves no business changes.
+endlegend
+@enduml

@@ -1,0 +1,84 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title SaigonBite domain model Accounts audit history and reporting
+class Role {
+roleCode
+roleName
+}
+class UserAccount {
+accountId
+loginIdentifier
+displayName
+status
+createdAt
+}
+class Customer {
+customerId
+}
+class HubStaff {
+staffId
+}
+class Shipper {
+shipperId
+}
+class AuditEntry {
+auditId
+action
+entityType
+entityIdentifier
+recordedAt
+changeSummary
+}
+class Order {
+orderId
+status
+}
+class OrderStatusHistory {
+historyId
+previousStatus
+newStatus
+recordedAt
+reason
+}
+class ReportSnapshot {
+snapshotId
+reportType
+hubFilter
+startDate
+endDate
+dateBasis
+generatedAt
+results
+exclusionDetails
+}
+Role "1" -- "0..*" UserAccount
+UserAccount "1" -- "0..1" Customer
+UserAccount "1" -- "0..1" HubStaff
+UserAccount "1" -- "0..1" Shipper
+UserAccount "1" -- "0..*" AuditEntry : performs
+UserAccount "1" -- "0..*" OrderStatusHistory : initiates
+Order "1" *-- "1..*" OrderStatusHistory : records
+UserAccount "1" -- "0..*" ReportSnapshot : generates
+note bottom of UserAccount
+One role per account; mutually exclusive role-specific profiles.
+Manager, Menu Administrator and Office Staff require no extra profile here.
+Prototype consolidates role/profile data into accounts.
+end note
+note bottom of ReportSnapshot
+Owned by generating Manager; immutable results and metadata.
+Source records unchanged by reporting.
+Existing snapshots and histories are retained.
+end note
+
+legend bottom
+Assigned ownership: Team08: 523K0038, 523K0039, 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

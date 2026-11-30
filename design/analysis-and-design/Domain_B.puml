@@ -1,0 +1,91 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title SaigonBite domain model Payments vouchers complaints and refunds
+class Order {
+orderId
+status
+totalAmount
+}
+class Customer {
+customerId
+}
+class Payment {
+paymentId
+method
+status
+amount
+paidAt
+refundedAmount
+}
+class Voucher {
+voucherId
+code
+discountType
+discountValue
+minimumFoodSubtotal
+validFrom
+validUntil
+usageLimit
+status
+}
+class VoucherUsage {
+usageId
+usedAt
+discountAmount
+status
+removedAt
+}
+class Complaint {
+complaintId
+category
+description
+submittedAt
+status
+}
+class RefundRequest {
+refundRequestId
+reasonType
+requestedAmount
+approvedAmount
+status
+}
+class RefundAttempt {
+attemptId
+startedAt
+completedAt
+simulatedOutcome
+failureReason
+}
+Customer "1" -- "0..*" Order : places
+Customer "1" -- "0..*" Complaint : submits
+Order "1" -- "1" Payment : has
+Order "1" -- "0..*" VoucherUsage : records
+Voucher "1" -- "0..*" VoucherUsage : redeemed through
+Order "1" -- "0..*" Complaint : concerns
+Payment "1" -- "0..*" RefundRequest : concerns
+Complaint "0..1" -- "0..*" RefundRequest : source
+RefundRequest "1" *-- "0..*" RefundAttempt : records
+note bottom of VoucherUsage
+One record per Order and Voucher pair.
+At most one currently Applied record per order.
+Historical usage still consumes allowance.
+end note
+note bottom of RefundRequest
+Complaint refund requires its source complaint for the same order.
+Cancellation/rejection creates full refunds only if prepaid.
+Completed plus reserved refunds cannot exceed original payment.
+Complaint functionality is not implemented in the prototype.
+end note
+
+legend bottom
+Assigned ownership: Team08: 523K0038, 523K0039, 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

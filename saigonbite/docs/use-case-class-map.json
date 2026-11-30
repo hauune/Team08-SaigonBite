@@ -1,0 +1,97 @@
+{
+  "UC3": {
+    "controllers": [
+      "OrderController"
+    ],
+    "services": [
+      "CheckoutService",
+      "PricingService"
+    ],
+    "repositories": [
+      "CheckoutQuotationRepository",
+      "HubOfferingRepository",
+      "HubRepository",
+      "OrderLineRepository",
+      "OrderRepository",
+      "PaymentRepository",
+      "VoucherRepository",
+      "VoucherUsageRepository"
+    ]
+  },
+  "UC5": {
+    "controllers": [
+      "OrderController",
+      "OrderManagementController"
+    ],
+    "services": [
+      "CheckoutService",
+      "OrderModificationService"
+    ],
+    "repositories": [
+      "CheckoutQuotationRepository",
+      "OrderLineRepository",
+      "OrderRepository",
+      "PaymentRepository",
+      "RefundRequestRepository",
+      "VoucherUsageRepository"
+    ]
+  },
+  "UC7": {
+    "controllers": [
+      "KitchenOrderController"
+    ],
+    "services": [
+      "KitchenOrderService"
+    ],
+    "repositories": [
+      "DeliveryJobRepository",
+      "OrderLineRepository",
+      "OrderRepository",
+      "PaymentRepository",
+      "RefundRequestRepository"
+    ]
+  },
+  "UC10": {
+    "controllers": [
+      "DeliveryController"
+    ],
+    "services": [
+      "DeliveryService"
+    ],
+    "repositories": [
+      "CashCollectionRepository",
+      "ContactAttemptRepository",
+      "DeliveryJobRepository",
+      "OrderRepository",
+      "PaymentRepository"
+    ]
+  },
+  "UC14": {
+    "controllers": [
+      "BrandController",
+      "MenuItemController"
+    ],
+    "services": [
+      "BrandManagementService",
+      "MenuItemManagementService"
+    ],
+    "repositories": [
+      "BrandRepository",
+      "HubOfferingRepository",
+      "HubRepository",
+      "MenuItemRepository"
+    ]
+  },
+  "UC16": {
+    "controllers": [
+      "ReportController"
+    ],
+    "services": [
+      "ReportingService"
+    ],
+    "repositories": [
+      "ReportQueryRepository",
+      "ReportSnapshotRepository"
+    ]
+  }
+}

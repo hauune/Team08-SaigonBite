@@ -1,0 +1,26 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title DeliveryJob lifecycle UC10
+[*] --> Assigned : assign Ready order
+Assigned --> InTransit : pickup / order Picked Up
+InTransit --> Delivered : successful outcome
+InTransit --> Failed : valid failure evidence
+Delivered --> [*]
+Failed --> [*]
+note right of InTransit
+Only the assigned shipper may write.
+Successful COD requires the full amount.
+Unreachable: three unsuccessful contacts over at least ten minutes.
+end note
+legend bottom
+Assigned ownership: 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

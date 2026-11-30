@@ -1,0 +1,236 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title SaigonBite actual SQLite schema version 0.1
+hide circle
+left to right direction
+entity "accounts" as t_accounts {
+id: INTEGER
+username: TEXT
+password_hash: TEXT
+name: TEXT
+role: TEXT
+customer_type: TEXT
+hub_id: INTEGER
+status: TEXT
+}
+entity "hubs" as t_hubs {
+id: INTEGER
+name: TEXT
+address: TEXT
+latitude: REAL
+longitude: REAL
+capacity: INTEGER
+status: TEXT
+}
+entity "brands" as t_brands {
+id: INTEGER
+name: TEXT
+name_key: TEXT
+description: TEXT
+status: TEXT
+version: INTEGER
+}
+entity "items" as t_items {
+id: INTEGER
+brand_id: INTEGER
+name: TEXT
+name_key: TEXT
+description: TEXT
+price: INTEGER
+status: TEXT
+version: INTEGER
+}
+t_items }o--|| t_brands
+entity "offerings" as t_offerings {
+id: INTEGER
+item_id: INTEGER
+hub_id: INTEGER
+available: INTEGER
+}
+t_offerings }o--|| t_items
+t_offerings }o--|| t_hubs
+entity "vouchers" as t_vouchers {
+id: INTEGER
+code: TEXT
+kind: TEXT
+value: INTEGER
+minimum: INTEGER
+usage_limit: INTEGER
+valid_until: TEXT
+status: TEXT
+}
+entity "orders" as t_orders {
+id: INTEGER
+customer_id: INTEGER
+hub_id: INTEGER
+status: TEXT
+version: INTEGER
+recipient: TEXT
+phone: TEXT
+address: TEXT
+latitude: REAL
+longitude: REAL
+subtotal: INTEGER
+quiet_discount: INTEGER
+voucher_discount: INTEGER
+fee: INTEGER
+total: INTEGER
+placed_at: TEXT
+completed_at: TEXT
+}
+t_orders }o--|| t_accounts
+t_orders }o--|| t_hubs
+entity "order_lines" as t_order_lines {
+id: INTEGER
+order_id: INTEGER
+offering_id: INTEGER
+name: TEXT
+price: INTEGER
+quantity: INTEGER
+}
+t_order_lines }o--|| t_orders
+t_order_lines }o--|| t_offerings
+entity "payments" as t_payments {
+id: INTEGER
+order_id: INTEGER
+method: TEXT
+status: TEXT
+amount: INTEGER
+paid_at: TEXT
+refunded: INTEGER
+}
+t_payments }o--|| t_orders
+entity "voucher_usage" as t_voucher_usage {
+id: INTEGER
+order_id: INTEGER
+voucher_id: INTEGER
+discount: INTEGER
+status: TEXT
+}
+t_voucher_usage }o--|| t_orders
+t_voucher_usage }o--|| t_vouchers
+entity "quotations" as t_quotations {
+id: TEXT
+customer_id: INTEGER
+order_id: INTEGER
+reviewed_version: INTEGER
+payload: TEXT
+method: TEXT
+outcome: TEXT
+status: TEXT
+accepted_order_id: INTEGER
+created_at: TEXT
+}
+t_quotations }o--|| t_accounts
+t_quotations }o--|| t_orders
+t_quotations }o--|| t_orders
+entity "operation_results" as t_operation_results {
+account_id: INTEGER
+request_id: TEXT
+binding: TEXT
+result: TEXT
+}
+t_operation_results }o--|| t_accounts
+entity "history" as t_history {
+id: INTEGER
+order_id: INTEGER
+account_id: INTEGER
+previous_status: TEXT
+new_status: TEXT
+reason: TEXT
+recorded_at: TEXT
+}
+t_history }o--|| t_orders
+t_history }o--|| t_accounts
+entity "audit" as t_audit {
+id: INTEGER
+account_id: INTEGER
+action: TEXT
+details: TEXT
+recorded_at: TEXT
+}
+t_audit }o--|| t_accounts
+entity "jobs" as t_jobs {
+id: INTEGER
+order_id: INTEGER
+shipper_id: INTEGER
+status: TEXT
+version: INTEGER
+assigned_at: TEXT
+picked_up_at: TEXT
+outcome_at: TEXT
+reason: TEXT
+notes: TEXT
+}
+t_jobs }o--|| t_orders
+t_jobs }o--|| t_accounts
+entity "contacts" as t_contacts {
+id: INTEGER
+job_id: INTEGER
+account_id: INTEGER
+outcome: TEXT
+attempted_at: TEXT
+voided_at: TEXT
+}
+t_contacts }o--|| t_jobs
+t_contacts }o--|| t_accounts
+entity "handovers" as t_handovers {
+id: INTEGER
+shipper_id: INTEGER
+hub_id: INTEGER
+staff_id: INTEGER
+amount: INTEGER
+recorded_at: TEXT
+}
+t_handovers }o--|| t_accounts
+t_handovers }o--|| t_hubs
+t_handovers }o--|| t_accounts
+entity "cash_collections" as t_cash_collections {
+id: INTEGER
+job_id: INTEGER
+payment_id: INTEGER
+amount: INTEGER
+collected_at: TEXT
+handover_id: INTEGER
+}
+t_cash_collections }o--|| t_jobs
+t_cash_collections }o--|| t_payments
+t_cash_collections }o--|| t_handovers
+entity "refunds" as t_refunds {
+id: INTEGER
+payment_id: INTEGER
+reason: TEXT
+amount: INTEGER
+status: TEXT
+completed_at: TEXT
+}
+t_refunds }o--|| t_payments
+entity "refund_attempts" as t_refund_attempts {
+id: INTEGER
+refund_id: INTEGER
+outcome: TEXT
+recorded_at: TEXT
+}
+t_refund_attempts }o--|| t_refunds
+entity "report_snapshots" as t_report_snapshots {
+id: TEXT
+account_id: INTEGER
+type: TEXT
+filters: TEXT
+generated_at: TEXT
+report_json: TEXT
+}
+t_report_snapshots }o--|| t_accounts
+
+legend bottom
+Assigned ownership: Team08: 523K0038, 523K0039, 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

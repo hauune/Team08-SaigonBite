@@ -1,0 +1,74 @@
+@startuml
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC3 — Final implemented class structure, version 0.2.0
+package "View" {
+class "Shared Thymeleaf workspace/forms" as View <<boundary>>
+}
+package "Controller" {
+class OrderController <<controller>>
+}
+package "Application" {
+class CheckoutService <<service>>
+class PricingService <<service>>
+class ApplicationSupport
+}
+package "Data access" {
+interface CheckoutQuotationRepository
+class SqliteCheckoutQuotationRepository
+CheckoutQuotationRepository <|.. SqliteCheckoutQuotationRepository
+interface HubOfferingRepository
+class SqliteHubOfferingRepository
+HubOfferingRepository <|.. SqliteHubOfferingRepository
+interface HubRepository
+class SqliteHubRepository
+HubRepository <|.. SqliteHubRepository
+interface OrderLineRepository
+class SqliteOrderLineRepository
+OrderLineRepository <|.. SqliteOrderLineRepository
+interface OrderRepository
+class SqliteOrderRepository
+OrderRepository <|.. SqliteOrderRepository
+interface PaymentRepository
+class SqlitePaymentRepository
+PaymentRepository <|.. SqlitePaymentRepository
+interface VoucherRepository
+class SqliteVoucherRepository
+VoucherRepository <|.. SqliteVoucherRepository
+interface VoucherUsageRepository
+class SqliteVoucherUsageRepository
+VoucherUsageRepository <|.. SqliteVoucherUsageRepository
+class Store
+}
+View ..> OrderController
+OrderController ..> CheckoutService
+CheckoutService --|> ApplicationSupport
+CheckoutService ..> CheckoutQuotationRepository
+CheckoutService ..> OrderLineRepository
+CheckoutService ..> OrderRepository
+CheckoutService ..> PaymentRepository
+CheckoutService ..> VoucherUsageRepository
+PricingService --|> ApplicationSupport
+PricingService ..> HubOfferingRepository
+PricingService ..> HubRepository
+PricingService ..> OrderRepository
+PricingService ..> VoucherRepository
+PricingService ..> VoucherUsageRepository
+CheckoutService ..> PricingService
+ApplicationSupport ..> Store : transaction boundary
+note bottom of ApplicationSupport
+Active-account and role checks, ownership/hub access,
+audit, status history and persisted request replay.
+Repositories share the service transaction connection.
+end note
+legend bottom
+Team08. AI-assisted implementation, 30 Nov 2026.
+Current Java implementation, not a claim that every earlier proposed class exists.
+Shared record types: Cart, Quote, Line and Report.
+endlegend
+@enduml

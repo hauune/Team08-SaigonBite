@@ -1,0 +1,24 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title Brand and MenuItem lifecycle UC14
+[*] --> Active : valid creation
+Active --> Active : version checked update
+Active --> Archived : confirmed archive
+Archived --> [*]
+note right of Archived
+No restoration or editing in the demo.
+Brand archival cascades to active items.
+Accepted order snapshots remain unchanged.
+end note
+legend bottom
+Assigned ownership: 523K0038
+AI-assisted model for team review
+endlegend
+@enduml

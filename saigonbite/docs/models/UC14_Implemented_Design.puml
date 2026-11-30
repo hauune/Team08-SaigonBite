@@ -1,0 +1,60 @@
+@startuml
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC14 — Final implemented class structure, version 0.2.0
+package "View" {
+class "Shared Thymeleaf workspace/forms" as View <<boundary>>
+}
+package "Controller" {
+class BrandController <<controller>>
+class MenuItemController <<controller>>
+}
+package "Application" {
+class BrandManagementService <<service>>
+class MenuItemManagementService <<service>>
+class ApplicationSupport
+}
+package "Data access" {
+interface BrandRepository
+class SqliteBrandRepository
+BrandRepository <|.. SqliteBrandRepository
+interface HubOfferingRepository
+class SqliteHubOfferingRepository
+HubOfferingRepository <|.. SqliteHubOfferingRepository
+interface HubRepository
+class SqliteHubRepository
+HubRepository <|.. SqliteHubRepository
+interface MenuItemRepository
+class SqliteMenuItemRepository
+MenuItemRepository <|.. SqliteMenuItemRepository
+class Store
+}
+View ..> BrandController
+BrandController ..> BrandManagementService
+View ..> MenuItemController
+MenuItemController ..> MenuItemManagementService
+BrandManagementService --|> ApplicationSupport
+BrandManagementService ..> BrandRepository
+BrandManagementService ..> MenuItemRepository
+MenuItemManagementService --|> ApplicationSupport
+MenuItemManagementService ..> BrandRepository
+MenuItemManagementService ..> HubOfferingRepository
+MenuItemManagementService ..> HubRepository
+MenuItemManagementService ..> MenuItemRepository
+ApplicationSupport ..> Store : transaction boundary
+note bottom of ApplicationSupport
+Active-account and role checks, ownership/hub access,
+audit, status history and persisted request replay.
+Repositories share the service transaction connection.
+end note
+legend bottom
+Team08. AI-assisted implementation, 30 Nov 2026.
+Current Java implementation, not a claim that every earlier proposed class exists.
+Shared record types: Cart, Quote, Line and Report.
+endlegend
+@enduml

@@ -1,0 +1,172 @@
+@startuml
+title UC14 — Manage Brands and Menu Items\nSequence 2: Create, update or archive a menu item
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+ ParticipantBackgroundColor #EDF6F4
+ ParticipantBorderColor #326963
+ LifeLineBorderColor #326963
+ ArrowColor #326963
+}
+hide footbox
+autonumber
+
+control "MenuItemController" as Controller
+control "MenuItemManagementService" as Service
+participant "CatalogueOperationAttemptRepository" as Attempts
+participant "MenuItemRepository" as Items
+participant "BrandRepository" as Brands
+participant "HubOfferingRepository" as Offerings
+participant "HubRepository" as Hubs
+participant "AuditEntryRepository" as Audit
+
+note over Controller, Audit
+ Entry: administrator submits an item form or confirms archival.
+ Controller resolves accountId from the authenticated session.
+ Create form offers active brands/hubs; update fixes the existing brand.
+ Viewing or abandoning a form changes no business records.
+end note
+
+Controller -> Service : submitOperation(accountId, request: ItemOperationRequest)
+Service -> Service : Begin protected write transaction;\nrecheck active account and menu-management permission
+
+break Permission denied
+ Service -> Service : Roll back
+ Service --> Controller : Operation refused
+end
+
+Service -> Attempts : findSuccessful(accountId, request.requestId)
+Attempts --> Service : Optional stored operation binding and result
+
+alt Saved successful operation exists
+ alt Binding matches ITEM, operation, target and complete original payload
+  Service -> Service : End transaction without writes
+  Service --> Controller : Original ItemOperationResult
+  Controller -> Service : getItem(accountId, savedResult.itemId)
+  Service -> Service : Recheck permission; load current item and hub offerings
+  Service --> Controller : Current MenuItemDetails, labelled separately from saved result
+ else Request ID reused for another payload
+  Service -> Service : Roll back
+  Service --> Controller : Request conflict
+ end
+
+else No saved success
+ Service -> Service : Validate operation-specific fields and hub-selection structure
+
+ opt UPDATE or ARCHIVE
+  Service -> Items : findById(request.itemId)
+  Items --> Service : Optional<MenuItem> with fixed brand and version
+  Service -> Service : Require ACTIVE target and matching reviewedVersion
+ end
+
+ break Invalid fields, missing/archived target, attempted brand reassignment or stale version
+  Service -> Service : Roll back
+  Service --> Controller : Explain validation/state/version error; retain valid entries
+ end
+
+ opt CREATE or UPDATE
+  Service -> Brands : findById(targetBrandId)
+  Brands --> Service : Optional<Brand>
+  Service -> Service : Require active brand; trim name and derive nameKey;\nrequire description and price > 0
+  Service -> Items : findByBrandAndNameKey(targetBrandId, nameKey)
+  Items --> Service : Optional<MenuItem>, including archived items
+  Service -> Service : For UPDATE, exclude the target item from duplicate detection
+
+  opt UPDATE
+   Service -> Offerings : findByItemId(item.itemId)
+   Offerings --> Service : Existing offerings with hub IDs and availability
+  end
+
+  loop Each requested hub offering
+   Service -> Hubs : findById(input.hubId)
+   Hubs --> Service : Optional<Hub>
+   Service -> Service : Require existing hub; new or newly enabled offering requires ACTIVE hub
+  end
+  Service -> Service : CREATE requires selection of at least one active hub;\nreject duplicate hub IDs; omitted existing offerings will be disabled
+ end
+
+ break CREATE/UPDATE brand, name, description, price or hub validation fails
+  Service -> Service : Roll back
+  Service --> Controller : Explain validation errors; retain valid form entries
+ end
+
+ alt All operation writes and commit complete successfully
+  alt CREATE
+   Service -> Service : MenuItem.create(brand, name, description, price)
+   Service -> Items : save(item)
+   Items --> Service : Generated item ID; ACTIVE, version 0
+   Service -> Service : HubOffering.create(hub, item, available) for each selected hub
+   Service -> Offerings : saveAll(newOfferings)
+   Offerings --> Service : Saved
+
+  else UPDATE
+   Service -> Service : item.revise(name, description, price)
+   Service -> Items : saveIfVersionMatches(item, request.reviewedVersion)
+   Items --> Service : true; item.version incremented once
+   Service -> Service : Reconcile offerings: reuse existing pairs, create new pairs,\nset requested availability and disable omitted existing pairs
+   Service -> Offerings : saveAll(reconciledOfferings)
+   Offerings --> Service : Saved without deleting historical offerings
+
+  else ARCHIVE
+   Service -> Service : item.archive()
+   Service -> Items : saveIfVersionMatches(item, request.reviewedVersion)
+   Items --> Service : true; item.version incremented once
+   note over Service, Offerings
+    Keep offerings and their IDs unchanged.
+    Archived item status blocks new ordering at every hub.
+   end note
+  end
+
+  loop Item and applicable offering-change audit entries
+   Service -> Audit : save(entry)
+   Audit --> Service : Saved
+  end
+  Service -> Service : Build ItemOperationResult with saved status/version and completion time
+  Service -> Attempts : saveSuccessful(accountId, request.requestId, binding, result)
+  Attempts --> Service : Saved
+  Service -> Service : Commit transaction
+  Service --> Controller : ItemOperationResult
+  Controller -> Service : getItem(accountId, result.itemId)
+  Service -> Service : Recheck permission; load current item and hub offerings
+  Service --> Controller : Current MenuItemDetails, labelled separately from saved result
+
+ else Version condition fails, uniqueness constraint fails or another transaction step fails
+  Service -> Service : Skip remaining writes; roll back; discard modified objects
+  Service --> Controller : Explain name/version conflict or saving error;\nunchanged saving-error retry uses the same requestId
+ end
+end
+
+legend bottom
+ Assigned owner: Nguyễn Trung Hậu — 523K0038
+ AI-assisted design draft for team review.
+
+ CREATE uses request.brandId; UPDATE uses the stored item's immutable brand link.
+ One currentPrice applies to the item across all hubs.
+ Price/availability changes affect new ordering, not existing accepted order facts.
+ Normalised item names are unique per brand, including archived records.
+ Enforce one Hub + MenuItem offering pair in storage.
+
+ New offerings require active hubs even if initially unavailable.
+ Existing offerings may be disabled when their hub is inactive.
+ An existing available offering on an inactive hub does not make an item orderable;
+ orderability requires active brand, item and hub plus available offering.
+ Item version also guards offering edits, including separate kitchen updates.
+
+ Permission, active-brand/hub checks and writes share transaction protection.
+ Save item, offerings, affected version, audit and successful result together.
+ On a failed step, skip later writes and roll back all changes.
+ Read failures before commit also abort the transaction.
+ Post-commit detail-load failure does not undo success: offer to reload details.
+
+ Archived items remain viewable and cannot be edited/restored.
+ Preserve historical OrderLine references and accepted prices.
+ A matching retry returns the original generated ID/result without new writes.
+ Bind requestId to account, entity type ITEM, operation and complete original payload,
+ including reviewed version and hub selection. Reject mismatched reuse.
+ Revised submissions use a new requestId; unchanged retries reuse the original.
+endlegend
+@enduml

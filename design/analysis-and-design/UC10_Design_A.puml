@@ -1,0 +1,131 @@
+@startuml
+title UC10 — Deliver an Order\nDesign A: Application layers and main responsibilities
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+ FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+package "View" {
+ class "Shipper delivery pages" as Pages <<boundary>> {
+  shipper-jobs.html
+  delivery-job.html
+  delivery-outcome.html
+ }
+}
+
+package "Controller" {
+ class DeliveryController <<controller>> {
+  +showAssignedJobs(): String
+  +showJob(jobId: Long): String
+  +recordPickup(request: PickupRequest): String
+  +recordOutcome(request: DeliveryOutcomeRequest): String
+ }
+}
+
+package "Domain and services" {
+ class DeliveryService <<service>> {
+  +getAssignedJobs(accountId: Long): List<DeliveryJobSummary>
+  +getJob(accountId: Long, jobId: Long): DeliveryJobDetails
+  +recordPickup(accountId: Long, request: PickupRequest): DeliveryActionResult
+  +recordOutcome(accountId: Long, request: DeliveryOutcomeRequest): DeliveryActionResult
+ }
+ class DeliveryFailurePolicy <<service>> {
+  +checkFailure(job: DeliveryJob, reason: DeliveryFailureReason, notes: String, time: Instant): DeliveryFailureCheck
+ }
+}
+
+package "Data access" {
+ interface ShipperRepository {
+  +findByAccountId(accountId: Long): Optional<Shipper>
+ }
+ interface DeliveryJobRepository {
+  +findByShipperId(shipperId: Long): List<DeliveryJob>
+  +findById(jobId: Long): Optional<DeliveryJob>
+  +saveIfVersionMatches(job: DeliveryJob, expectedVersion: long): boolean
+ }
+ interface OrderRepository <<partial>> {
+  +findById(orderId: Long): Optional<Order>
+  +saveIfVersionMatches(order: Order, expectedVersion: long): boolean
+ }
+ interface ContactAttemptRepository <<partial>> {
+  +findNonVoidedByJobId(jobId: Long): List<ContactAttempt>
+ }
+}
+
+Pages ..> DeliveryController : submits / displays
+DeliveryController ..> DeliveryService : delegates
+DeliveryService ..> ShipperRepository
+DeliveryService ..> DeliveryJobRepository
+DeliveryService ..> OrderRepository
+DeliveryService ..> DeliveryFailurePolicy
+DeliveryFailurePolicy ..> ContactAttemptRepository
+
+note right of DeliveryService
+  Require an active Shipper account/profile.
+  Lists and job details are restricted to the assigned shipper.
+  Recheck assignment on every request and retry.
+
+  Pickup requires job ASSIGNED and Order READY.
+  Save job IN_TRANSIT and Order PICKED_UP together.
+
+  Final outcome requires job IN_TRANSIT and Order PICKED_UP.
+  Success: job DELIVERED and Order DELIVERED.
+  Failure: job FAILED and Order DELIVERY_FAILED.
+  A final outcome cannot be replaced.
+
+  Successful COD delivery requires collection of the full amount due.
+  Save Payment PAID and one CODCashCollection held by the shipper.
+  Online-paid or failed delivery creates no cash collection.
+end note
+
+note bottom of DeliveryFailurePolicy
+  CUSTOMER_UNREACHABLE requires at least three
+  unsuccessful, non-voided contact attempts for this job.
+  First and last qualifying attempts must span at least ten minutes.
+  Attempts must occur between pickup and outcome time.
+  Use stored attempts, not a client-supplied count.
+
+  Other permitted reasons require explanatory notes.
+  Return eligibility and a readable explanation.
+  Contact recording/voiding is a separate supporting function.
+end note
+
+note bottom of DeliveryJobRepository
+  Conditional saves check the reviewed job version
+  and increment it once on success.
+  The corresponding Order also has its own reviewed version.
+  Any conflict rolls back the entire delivery action.
+end note
+
+legend bottom
+  Assigned owner: Châu Gia Huy — 523K0041
+  AI-assisted design draft for team review.
+
+  Controller obtains accountId from the authenticated session.
+  Requests cannot choose the authorised shipper or supply trusted timestamps.
+  String results identify Thymeleaf views or redirects.
+  Dashed arrows show dependencies, not workflow order.
+
+  Partial overview: request/result types and entity operations appear in Design B.
+  Shared collaborators also include payment, cash-collection,
+  order-history, audit and delivery-action-result repositories.
+  Save affected records, both versions and successful retry result atomically.
+  Check saved success before current state/version checks, after access checks.
+  Failed saves leave persisted business records unchanged.
+
+  Kitchen Staff assign Ready orders before UC10 starts.
+  Cash handover is a separate supporting function after COD collection.
+  Failed delivery does not automatically create a refund request.
+  No automatic reassignment or redelivery is included in this scope.
+endlegend
+@enduml

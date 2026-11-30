@@ -1,0 +1,45 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC10 Deliver an Order activity
+|Shipper|
+start
+:Open an assigned delivery job;
+|SaigonBite System|
+:Verify Ready order and record pickup;
+|Shipper|
+:Attempt delivery and record contacts as\nthey occur;
+|Shipper|
+:Choose Delivered or Failed;
+|Shipper|
+:Supply full COD amount or required failure\nevidence;
+|SaigonBite System|
+:Recheck assignment, job and order versions\nand outcome rules;
+|SaigonBite System|
+if (Checks pass and save succeeds?) then (yes)
+else (no)
+:Explain refusal, conflict or save error;
+:Rollback changes; preserve earlier facts;
+stop
+endif
+:Save job and order outcome, history and\nany COD settlement together;
+|SaigonBite System|
+:Show final outcome and receipt details;
+stop
+note right
+Alternatives: Wrong assignment; stale versions; outcome before
+pickup; partial COD; online cash entry; insufficient contacts;
+missing reason; repeated final outcome
+end note
+
+legend bottom
+Assigned ownership: 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

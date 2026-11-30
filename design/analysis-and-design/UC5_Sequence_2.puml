@@ -1,0 +1,148 @@
+@startuml
+title UC5 — Edit or Cancel an Order\nSequence 2: Cancel an order
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+ ParticipantBackgroundColor #EDF6F4
+ ParticipantBorderColor #326963
+ LifeLineBorderColor #326963
+ ArrowColor #326963
+}
+hide footbox
+autonumber
+
+control "OrderManagementController" as Controller
+control "OrderModificationService" as Service
+participant "OrderRepository" as Orders
+participant "OrderChangeAttemptRepository" as Attempts
+participant "PaymentRepository" as Payments
+participant "RefundRequestRepository" as Refunds
+participant "OrderHistoryRepository" as History
+participant "AuditEntryRepository" as Audit
+
+note over Controller, Audit
+  Entry: customer reviews the cancellation warning and confirms.
+  CancelOrderRequest contains orderId, reviewedVersion, reason and requestId.
+  Controller verifies the customer session and resolves customerId.
+  Abandoning the confirmation sends no cancellation request.
+end note
+
+Controller -> Service : cancelOrder(customerId, request: CancelOrderRequest)
+Service -> Service : Begin protected write transaction
+Service -> Orders : findById(request.orderId)
+Orders --> Service : Optional<Order>
+
+break Order missing or current customer access/ownership denied
+ Service -> Service : Roll back
+ Service --> Controller : Access error; no changes
+end
+
+Service -> Attempts : findSuccessful(customerId, request.requestId)
+Attempts --> Service : Optional stored operation binding and result
+
+alt Successful result already exists
+ alt Binding matches CANCEL, orderId, reviewedVersion and reason
+  Service -> Service : End transaction without writes
+  Service --> Controller : Stored CancellationResult; no duplicate refund request
+ else Request ID reused for another operation or payload
+  Service -> Service : Roll back
+  Service --> Controller : Request conflict
+ end
+
+else No successful result
+ alt Order not PLACED, reviewedVersion stale or request fields invalid
+  Service -> Service : Roll back
+  Service --> Controller : Explain state/version/field errors; reload if needed
+
+ else Owned PLACED order at reviewed version
+  Service -> Payments : findByOrderId(order.orderId)
+  Payments --> Service : Optional<Payment>
+  Service -> Service : Verify payment belongs to order and amount matches total;\nrequire PENDING COD or PAID permitted online payment
+
+  alt Payment missing or inconsistent
+   Service -> Service : Roll back
+   Service --> Controller : Payment integrity error; cancellation not saved
+
+  else Payment valid
+   opt Payment is online and PAID
+    Service -> Refunds : findByPaymentId(payment.paymentId)
+    Refunds --> Service : Existing refund requests and reserved amounts
+    Service -> Service : Verify full cancellation amount is available;\nprevent overlapping full-refund requests
+   end
+
+   alt Online refund eligibility or reservation check fails
+    Service -> Service : Roll back
+    Service --> Controller : Refund conflict; no cancellation changes saved
+
+   else COD or valid full-refund eligibility
+    alt All cancellation writes and commit complete successfully
+     Service -> Service : order.cancel()
+     Service -> Orders : saveIfVersionMatches(order, request.reviewedVersion)
+     Orders --> Service : true; version incremented once
+
+     alt Online-paid order
+      Service -> Service : Construct Pending RefundRequest for full payment amount;\nreasonType = Cancellation; source Complaint absent
+      Service -> Refunds : save(refundRequest)
+      Refunds --> Service : RefundRequest with generated ID
+     else COD order
+      note over Service, Payments
+        Create no refund request.
+        Payment remains PENDING; no cash was collected.
+      end note
+     end
+
+     Service -> Service : Construct PLACED-to-CANCELLED history entry\nwith customer account, reason and cancellation time
+     Service -> History : save(cancellationHistory)
+     History --> Service : Saved
+     Service -> Audit : save(cancellationAuditEntry)
+     Audit --> Service : Saved
+     Service -> Service : Build CancellationResult using saved history time\nand optional refundRequestId
+     Service -> Attempts : saveSuccessful(customerId, request.requestId, binding, result)
+     Attempts --> Service : Saved
+     Service -> Service : Commit transaction
+     Service --> Controller : CancellationResult
+
+    else Version condition fails, another write fails or commit fails
+     Service -> Service : Skip remaining work; roll back; discard modified objects
+     Service --> Controller : Version conflict: reload; saving error: retry\nunchanged request with the same requestId
+    end
+   end
+  end
+ end
+end
+
+legend bottom
+  Assigned owner: Huỳnh Lê Huy Hiển — 523K0039
+  AI-assisted design draft for team review.
+
+  Controller renders the result or error on the order pages.
+  Authentication and ownership apply before every retry-result lookup.
+  Check saved success before checking current status or reviewed version.
+  A new request for an already CANCELLED order cannot cancel it again.
+
+  Order state/version, optional refund request, history, audit
+  and operation result are committed together on one connection.
+  The failure branch applies at the failing step; later writes are skipped.
+  Read failures also roll back and return an error.
+  Refund reservation checks and creation run under the same write protection.
+
+  Cancellation releases workload capacity through the changed Order status;
+  no separate capacity decrement is needed for count-based workload.
+  Retain original order lines, accepted amounts and voucher usage history.
+  Cancellation restores no voucher allowance.
+  Existing edit quotations cannot be applied because Order is no longer PLACED.
+
+  A Pending refund request does not mean a refund has completed.
+  Cancellation leaves the online Payment and refundedAmount unchanged.
+  Office Staff approve and simulate refund processing in the supporting flow.
+  Completed and reserved approved refunds cannot exceed the amount paid.
+
+  Repository methods shown are selected operations on shared interfaces.
+  Retry binding includes operation, order and original request payload.
+  Unchanged retries reuse requestId; revised submissions use a new requestId.
+endlegend
+@enduml

@@ -1,0 +1,112 @@
+@startuml
+title UC3 — Place an Order\nDesign D2: Pricing and eligibility value types
+
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 55
+skinparam ranksep 55
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class PricingInput <<immutable value>> {
+  -foodSubtotal: BigDecimal
+  -deliveryDistanceKm: BigDecimal
+  -quietEligible: boolean
+  -voucherEligible: boolean
+  -voucherType: DiscountType
+  -voucherValue: BigDecimal
+}
+
+class PriceBreakdown <<reference>> {
+  -deliveryDistanceKm: BigDecimal
+  -foodSubtotal: BigDecimal
+  -quietDiscountAmount: BigDecimal
+  -voucherDiscountAmount: BigDecimal
+  -deliveryFee: BigDecimal
+  -totalAmount: BigDecimal
+}
+
+class Location <<immutable value>> {
+  -latitude: BigDecimal
+  -longitude: BigDecimal
+}
+
+class HubWorkload <<immutable value>> {
+  -hubId: Long
+  -activeOrderCount: int
+  -capacity: int
+  -utilisationPercent: BigDecimal
+  -category: WorkloadCategory
+  --
+  +canAcceptOrder(): boolean
+  +isQuiet(): boolean
+}
+
+class VoucherEligibility <<immutable value>> {
+  -eligible: boolean
+  -voucherId: Long
+  -discountType: DiscountType
+  -discountValue: BigDecimal
+  -reason: String
+}
+
+class PricingService <<reference>> {
+  +calculatePrice(input: PricingInput): PriceBreakdown
+}
+
+PricingService ..> PricingInput : reads
+PricingService ..> PriceBreakdown : returns
+
+note bottom of PricingInput
+  Constructed by CheckoutService, not browser input.
+  foodSubtotal is the sum of quoted line subtotals.
+  quietEligible comes from HubWorkload.
+  Voucher fields come from valid VoucherEligibility.
+  No voucher: voucherEligible false; optional fields null.
+end note
+
+note bottom of HubWorkload
+  canAcceptOrder: activeOrderCount < capacity.
+  isQuiet: activeOrderCount / capacity < 0.40.
+
+  Classify using unrounded values.
+  utilisationPercent is a display value.
+  capacity > 0; activeOrderCount >= 0.
+end note
+
+note bottom of VoucherEligibility
+  Eligible result contains voucher identity/type/value.
+  Ineligible result contains a readable reason.
+  It is a validation result, not a saved redemption.
+  No-voucher input is handled separately by CheckoutService.
+end note
+
+note bottom of Location
+  Latitude between -90 and 90 inclusive.
+  Longitude between -180 and 180 inclusive.
+  These are coordinates, not proof of address ownership.
+end note
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  DiscountType: FIXED_VND, PERCENTAGE.
+  WorkloadCategory: QUIET, NORMAL, FULL.
+  Percentage voucher values are expressed as 0 to 100.
+  Fixed values are VND; voucher values must be positive.
+
+  PriceBreakdown is the same value type defined in Design C2.
+  These values have validated construction and read-only accessors.
+  Constructors/accessors omitted for readability.
+  Decimal money calculations use BigDecimal.
+endlegend
+@enduml

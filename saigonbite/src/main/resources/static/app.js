@@ -1,0 +1,1 @@
+document.addEventListener('DOMContentLoaded',()=>{const report=document.querySelector('select[name="type"]');if(report){const update=()=>{document.querySelectorAll('input[name="start"],input[name="end"]').forEach(input=>{input.disabled=report.value==='WORKLOAD';});};report.addEventListener('change',update);update();}});

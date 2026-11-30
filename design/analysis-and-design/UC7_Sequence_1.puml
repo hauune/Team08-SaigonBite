@@ -1,0 +1,149 @@
+@startuml
+title UC7 — Confirm or Reject an Incoming Order\nSequence 1: Confirm an incoming order
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+ ParticipantBackgroundColor #EDF6F4
+ ParticipantBorderColor #326963
+ LifeLineBorderColor #326963
+ ArrowColor #326963
+}
+hide footbox
+autonumber
+
+control "KitchenOrderController" as Controller
+control "KitchenOrderService" as Service
+participant "HubStaffRepository" as Staff
+participant "OrderRepository" as Orders
+control "KitchenOrderEligibilityService" as Eligibility
+participant "CatalogueRepository" as Catalogue
+participant "KitchenDecisionAttemptRepository" as Attempts
+participant "OrderHistoryRepository" as History
+participant "AuditEntryRepository" as Audit
+
+note over Controller, Audit
+  Entry: active KitchenStaff selects a PLACED order from the incoming list.
+  Controller resolves accountId from the authenticated session.
+  Each group is a separate request; controller renders responses on kitchen pages.
+end note
+
+group Request 1 — Review order details
+ Controller -> Service : getOrder(accountId, orderId)
+ Service -> Staff : findByAccountId(accountId)
+ Staff --> Service : Optional<HubStaff>
+ Service -> Orders : findById(orderId)
+ Orders --> Service : Optional<Order> with lines and reviewed version
+
+ alt Account/role invalid, staff assignment missing, order missing or wrong hub
+  Service --> Controller : Access or unavailable-order error
+ else Staff authorised for this order's hub
+  Service -> Eligibility : checkConfirmation(order)
+  Eligibility -> Catalogue : findOfferingsByIds(order offering IDs)
+  Catalogue --> Eligibility : Current offerings, items and brands
+  Eligibility -> Eligibility : Check every line's offering, hub membership,\nbrand/item status and availability
+  Eligibility --> Service : KitchenConfirmationCheck
+  Service --> Controller : KitchenOrderDetails with accepted snapshots,\nversion and current confirmation issues
+ end
+end
+
+group Request 2 — Submit whole-order confirmation
+ Controller -> Service : decideOrder(accountId, request: KitchenDecisionRequest)
+ note right of Service
+  request.decision = CONFIRM.
+  Request contains orderId, reviewedVersion and requestId.
+  No replacement items or posted prices are accepted.
+ end note
+ Service -> Service : Begin protected write transaction;\nrecheck active account and KitchenStaff role
+ Service -> Staff : findByAccountId(accountId)
+ Staff --> Service : Current Optional<HubStaff>
+ Service -> Orders : findById(request.orderId)
+ Orders --> Service : Optional<Order>
+
+ break Current access invalid, assignment/order missing or order belongs to another hub
+  Service -> Service : Roll back
+  Service --> Controller : Access error; no decision saved
+ end
+
+ Service -> Attempts : findSuccessful(accountId, request.requestId)
+ Attempts --> Service : Optional stored decision binding and result
+
+ alt Successful result already exists
+  alt Binding matches orderId, CONFIRM, reviewedVersion and original reason
+   Service -> Service : End transaction without writes
+   Service --> Controller : Original KitchenDecisionResult; no repeated decision
+  else Request ID reused for another payload
+   Service -> Service : Roll back
+   Service --> Controller : Request conflict
+  end
+
+ else No successful result
+  alt Order not PLACED, stale reviewedVersion or invalid confirmation fields
+   Service -> Service : Roll back
+   Service --> Controller : State/version/validation error; reload order
+  else Current PLACED order and reviewed version match
+   Service -> Eligibility : checkConfirmation(order)
+   Eligibility -> Catalogue : findOfferingsByIds(order offering IDs)
+   Catalogue --> Eligibility : Current offerings, items and brands
+   Eligibility -> Eligibility : Recheck every ordered line against current facts
+   Eligibility --> Service : KitchenConfirmationCheck
+
+   alt Check is ineligible
+    Service -> Service : Roll back
+    Service --> Controller : Explain affected lines; order remains PLACED
+    note right of Service
+     Staff may refresh availability through its separate function,
+     or submit a whole-order rejection with a reason.
+     No automatic substitution or availability change occurs here.
+    end note
+
+   else All lines eligible
+    alt All decision writes and commit complete successfully
+     Service -> Service : order.confirm()
+     Service -> Orders : saveIfVersionMatches(order, request.reviewedVersion)
+     Orders --> Service : true; version incremented once
+     Service -> Service : Construct PLACED-to-CONFIRMED history\nwith accountId and decision time
+     Service -> History : save(confirmationHistory)
+     History --> Service : Saved
+     Service -> Audit : save(confirmationAuditEntry)
+     Audit --> Service : Saved
+     Service -> Service : Build KitchenDecisionResult: CONFIRMED, new version,\nsaved decision time; reason/refundRequestId absent
+     Service -> Attempts : saveSuccessful(accountId, request.requestId, binding, result)
+     Attempts --> Service : Saved
+     Service -> Service : Commit transaction
+     Service --> Controller : KitchenDecisionResult
+
+    else Version condition fails, another write fails or commit fails
+     Service -> Service : Skip remaining work; roll back; discard modified objects
+     Service --> Controller : Version conflict: reload; saving error: retry\nunchanged request with the same requestId
+    end
+   end
+  end
+ end
+end
+
+legend bottom
+ Assigned owner: Huỳnh Lê Huy Hiển — 523K0039
+ AI-assisted design draft for team review.
+
+ Review results are advisory; confirmation checks current facts again.
+ Protect final eligibility reads and decision writes in the same transaction.
+ Recheck current staff hub membership on every request and replay.
+ Saved success is checked before current order state/version validation.
+ Request ID binding includes account, order, decision, version and original reason.
+
+ Confirmation preserves accepted names, quantities, prices, discounts and payment.
+ It creates no Payment, VoucherUsage or RefundRequest.
+ PLACED and CONFIRMED both count toward workload: no extra slot is consumed.
+ Confirmation is whole-order only; preparation/Ready are separate functions.
+
+ Save order/version, history, audit and successful request result atomically.
+ The failure branch applies at the failing step; remaining writes are skipped.
+ Read failures abort the request; transaction failures roll back all changes.
+ Repository interfaces and existing history/audit entities are shared.
+ Self-messages describe internal work or named entity operations.
+endlegend
+@enduml

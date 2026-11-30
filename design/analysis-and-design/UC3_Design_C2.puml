@@ -1,0 +1,119 @@
+@startuml
+title UC3 — Place an Order\nDesign C2: Quotation and order confirmation
+
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 55
+skinparam ranksep 55
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class CheckoutQuotation <<checkout state>> {
+  -quotationId: UUID
+  -customerId: Long
+  -hubId: Long
+  -createdAt: Instant
+  -deliveryDetails: DeliveryDetails
+  -voucherId: Long
+  -selectedPaymentMethod: PaymentMethod
+  -simulationOutcome: SimulationOutcome
+  -status: QuotationStatus
+  -acceptedOrderId: Long
+  -acceptedAt: Instant
+  --
+  +selectPayment(method: PaymentMethod): void
+  +recordSimulation(outcome: SimulationOutcome): void
+  +invalidate(): void
+  +markAccepted(orderId: Long, time: Instant): void
+}
+
+class QuotedItem <<immutable value>> {
+  -offeringId: Long
+  -itemName: String
+  -unitPrice: BigDecimal
+  -quantity: int
+  -lineSubtotal: BigDecimal
+}
+
+class PriceBreakdown <<immutable value>> {
+  -deliveryDistanceKm: BigDecimal
+  -foodSubtotal: BigDecimal
+  -quietDiscountAmount: BigDecimal
+  -voucherDiscountAmount: BigDecimal
+  -deliveryFee: BigDecimal
+  -totalAmount: BigDecimal
+}
+
+class OrderConfirmation <<response>> {
+  -orderId: Long
+  -status: OrderStatus
+  -placedAt: Instant
+  -paymentMethod: PaymentMethod
+  -paymentStatus: PaymentStatus
+}
+
+CheckoutQuotation "0..1" *-- "1..*" QuotedItem : quotedItems
+CheckoutQuotation "0..1" *-- "1" PriceBreakdown : price
+OrderConfirmation "0..1" *-- "1..*" QuotedItem : itemDetails
+OrderConfirmation "0..1" *-- "1" PriceBreakdown : amounts
+
+note right of CheckoutQuotation
+  Stored server-side and owned by customerId.
+  Initial status OPEN.
+  Optional fields are null until applicable.
+
+  Quoted content and prices are immutable.
+  Selecting a different payment method
+  clears the previous simulation outcome.
+  Online simulation requires an online selection.
+
+  Only OPEN quotations accept changes.
+  Changing checkout content creates a new quotation.
+  Invalid final checks invalidate the old quotation.
+end note
+
+note bottom of PriceBreakdown
+  All monetary values use BigDecimal in VND.
+  Quiet discount first, then eligible voucher.
+  Food discounts cannot exceed foodSubtotal.
+  Delivery fee is not discounted.
+
+  totalAmount = foodSubtotal - quietDiscountAmount
+  - voucherDiscountAmount + deliveryFee.
+end note
+
+note bottom of OrderConfirmation
+  Construct from persisted order/payment records.
+  A replay returns current authorised order details.
+  Values are copies, not the quotation's owned instances.
+  Returning a confirmation does not change the order.
+end note
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  QuotationStatus: OPEN, ACCEPTED, INVALIDATED.
+  OrderStatus and PaymentStatus match the entity design.
+  DeliveryDetails is defined in Design C1.
+  Each QuotedItem/PriceBreakdown instance is owned by exactly one
+  quotation OR confirmation, never both (exclusive ownership).
+
+  CheckoutService checks ownership and payment eligibility.
+  Final acceptance rechecks prices, availability, capacity and voucher usage.
+  Save ACCEPTED, acceptedOrderId and the accepted attempt result
+  together with the order/payment inside the acceptance transaction.
+  A consumed quotation cannot create another order under a new attempt ID.
+
+  Immutable values use validated construction and read-only accessors.
+  Construction/accessor methods are omitted for readability.
+endlegend
+@enduml

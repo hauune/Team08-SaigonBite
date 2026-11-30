@@ -1,0 +1,130 @@
+@startuml
+title UC10 — Deliver an Order\nSequence 1: Record pickup
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+ ParticipantBackgroundColor #EDF6F4
+ ParticipantBorderColor #326963
+ LifeLineBorderColor #326963
+ ArrowColor #326963
+}
+hide footbox
+autonumber
+
+control "DeliveryController" as Controller
+control "DeliveryService" as Service
+participant "ShipperRepository" as Shippers
+participant "DeliveryJobRepository" as Jobs
+participant "OrderRepository" as Orders
+participant "DeliveryActionAttemptRepository" as Attempts
+participant "OrderHistoryRepository" as History
+participant "AuditEntryRepository" as Audit
+
+note over Controller, Audit
+ Entry: assigned shipper reviews the job and confirms pickup.
+ PickupRequest contains jobId, reviewedJobVersion, reviewedOrderVersion and requestId.
+ Controller resolves accountId from the authenticated session.
+ The Order is resolved from the job; the request cannot choose another order.
+end note
+
+Controller -> Service : recordPickup(accountId, request: PickupRequest)
+Service -> Service : Begin protected write transaction;\nrecheck active Shipper account and request fields
+Service -> Shippers : findByAccountId(accountId)
+Shippers --> Service : Optional<Shipper>
+Service -> Jobs : findById(request.jobId)
+Jobs --> Service : Optional<DeliveryJob> with assigned shipper and Order link
+
+break Invalid access/request, inactive shipper, job missing or assigned to another shipper
+ Service -> Service : Roll back
+ Service --> Controller : Access or validation error; no pickup saved
+end
+
+Service -> Orders : findById(job.orderId)
+Orders --> Service : Optional<Order>
+
+break Linked order missing or job/order relationship inconsistent
+ Service -> Service : Roll back
+ Service --> Controller : Delivery integrity error; no changes
+end
+
+Service -> Attempts : findSuccessful(accountId, request.requestId)
+Attempts --> Service : Optional stored action binding and result
+
+alt Successful action already exists
+ alt Binding matches PICKUP, jobId and both reviewed versions
+  Service -> Service : End transaction without writes
+  Service --> Controller : Original DeliveryActionResult; no repeated pickup
+ else Request ID reused for another action or payload
+  Service -> Service : Roll back
+  Service --> Controller : Request conflict
+ end
+
+else No successful result
+ alt Job not ASSIGNED, Order not READY or either reviewed version is stale
+  Service -> Service : Roll back
+  Service --> Controller : State/version conflict; reload job details
+
+ else Assigned job and Ready order match reviewed versions
+  Service -> Service : Capture server pickupTime; verify pickupTime >= assignedAt
+
+  alt Timestamp chronology invalid
+   Service -> Service : Roll back
+   Service --> Controller : Timestamp integrity error; no changes
+
+  else Pickup time valid
+   alt All pickup writes and commit complete successfully
+    Service -> Service : job.pickup(pickupTime); order.markPickedUp()
+    Service -> Jobs : saveIfVersionMatches(job, request.reviewedJobVersion)
+    Jobs --> Service : true; job.version incremented once
+    Service -> Orders : saveIfVersionMatches(order, request.reviewedOrderVersion)
+    Orders --> Service : true; order.version incremented once
+    Service -> Service : Construct READY-to-PICKED_UP history\nwith accountId and pickupTime
+    Service -> History : save(pickupHistory)
+    History --> Service : Saved
+    Service -> Audit : save(pickupAuditEntry)
+    Audit --> Service : Saved
+    Service -> Service : Build DeliveryActionResult: PICKUP, job IN_TRANSIT,\nOrder PICKED_UP, both new versions, pickupTime; no cashCollectionId
+    Service -> Attempts : saveSuccessful(accountId, request.requestId, binding, result)
+    Attempts --> Service : Saved
+    Service -> Service : Commit transaction
+    Service --> Controller : DeliveryActionResult
+
+   else Either version condition fails, another write fails or commit fails
+    Service -> Service : Skip remaining work; roll back; discard modified objects
+    Service --> Controller : Version conflict: reload; saving error: retry\nunchanged request with the same requestId
+   end
+  end
+ end
+end
+
+legend bottom
+ Assigned owner: Châu Gia Huy — 523K0041
+ AI-assisted design draft for team review.
+
+ Controller renders the result/error on shipper delivery pages.
+ Recheck current access, active shipper status and assignment on every replay.
+ Check saved success before current job/order state and version checks.
+ A different request ID cannot record pickup again after job is IN_TRANSIT.
+
+ Save job, Order, both versions, history, audit and successful action result
+ together using one protected transaction connection.
+ If any step fails, skip later writes and roll back the entire action.
+ Read failures also abort the transaction and return an error.
+ Only return success after commit completes.
+
+ Pickup changes job ASSIGNED to IN_TRANSIT and Order READY to PICKED_UP.
+ PICKED_UP stops counting toward the hub's active workload;
+ no separate counter decrement is required for count-based workload.
+ Preserve accepted order items, amounts, payment and delivery snapshots.
+ Pickup creates no Payment, CODCashCollection or refund request.
+
+ DeliveryActionAttemptRepository stores immutable successful action results,
+ uniquely keyed by account + requestId and bound to action/job/original payload.
+ It is shared with the final-outcome sequence.
+ Unchanged retries reuse requestId; revised submissions use a new requestId.
+endlegend
+@enduml

@@ -1,0 +1,43 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title UC16 Produce Management Reports activity
+|Manager|
+start
+:Select Sales, Workload or Delivery\nPerformance and hub filter;
+|Manager|
+:For Sales or Delivery enter reporting\ndates;
+|SaigonBite System|
+:Recheck reporting permission and validate\nfilters;
+|SaigonBite System|
+:Read a consistent set of source records\nand calculate measures;
+|SaigonBite System|
+if (Checks pass and save succeeds?) then (yes)
+else (no)
+:Explain refusal, conflict or save error;
+:Rollback changes; preserve earlier facts;
+stop
+endif
+:Store immutable results, filters, date\nbasis, exclusions and generation time;
+|SaigonBite System|
+:Display results or zero totals and N/A\nmeasures for no data;
+|Manager|
+:Optionally export UTF-8 CSV from the same\nowned snapshot;
+stop
+note right
+Alternatives: Invalid dates or hub; unavailable or other-owner
+snapshot; zero denominator; invalid duration; generation or
+export failure
+end note
+
+legend bottom
+Assigned ownership: 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

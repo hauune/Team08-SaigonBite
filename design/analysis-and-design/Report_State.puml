@@ -1,0 +1,25 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title Report generation and snapshot availability UC16
+[*] --> Generating : authorized valid filters
+Generating --> Available : calculated snapshot persisted
+Generating --> Error : generation fails
+Error --> [*] : earlier snapshot unchanged
+Available --> Available : read or export same owned snapshot
+note right of Available
+Generated values are immutable.
+New generation creates another snapshot.
+Removal is proposed supporting scope and is not implemented.
+end note
+legend bottom
+Assigned ownership: 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

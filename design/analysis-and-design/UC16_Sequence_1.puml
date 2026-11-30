@@ -1,0 +1,137 @@
+@startuml
+title UC16 — Produce Management Reports\nSequence 1: Generate and view a report
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+ ParticipantBackgroundColor #EDF6F4
+ ParticipantBorderColor #326963
+ LifeLineBorderColor #326963
+ ArrowColor #326963
+}
+hide footbox
+autonumber
+
+actor Manager
+boundary "Report pages" as View
+control "ReportController" as Controller
+control "ReportingService" as Service
+participant "ReportingRepository" as Data
+control "ReportCalculator" as Calculator
+participant "ReportSnapshotRepository" as Snapshots
+
+note over Manager, Snapshots
+ Entry: signed-in Manager has opened report options and selected filters.
+ Dates are offered for Sales/Delivery; Workload uses the current snapshot.
+ Controller resolves accountId from the authenticated session.
+end note
+
+Manager -> View : Select report type and hub; enter dates when required; Generate
+View -> Controller : generate(request: ReportRequest)
+Controller -> Service : generateReport(accountId, request)
+Service -> Service : Recheck active Manager permission; resolve authorised hub scope
+
+break Permission denied
+ Service --> Controller : Generation refused; no report data returned
+ Controller --> View : Display access refusal; hide protected report data
+ View --> Manager : Access refused
+end
+
+Service -> Service : Validate report type and hub selection
+alt HUB_WORKLOAD
+ Service -> Service : Ignore date parameters; normalised startDate/endDate absent
+else SALES or DELIVERY_PERFORMANCE
+ Service -> Service : Require dates and startDate <= endDate; resolve Asia/Ho_Chi_Minh\nstart inclusive and next-day-after-end exclusive
+end
+
+break Report type, dates or hub selection invalid
+ Service --> Controller : Filter validation errors
+ Controller --> View : Retain filter entries; keep any previous snapshot under original labels
+ View --> Manager : Explain invalid filters
+end
+
+alt Generation completes successfully
+ Service -> Service : Begin consistent business-data read; capture generation time
+
+ alt SALES
+  Service -> Data : readSalesData(hubId, start, endExclusive)
+  Data --> Service : SalesReportData
+  Service -> Calculator : calculateSales(data)
+  Calculator --> Service : SalesResults
+
+ else HUB_WORKLOAD
+  Service -> Data : readWorkloadData(hubId)
+  Data --> Service : List<HubWorkloadData>
+  Service -> Calculator : calculateWorkload(data)
+  Calculator --> Service : WorkloadResults
+
+ else DELIVERY_PERFORMANCE
+  Service -> Data : readDeliveryData(hubId, start, endExclusive)
+  Data --> Service : DeliveryReportData
+  Service -> Calculator : calculateDelivery(data)
+  Calculator --> Service : DeliveryResults
+ end
+
+ Service -> Service : Finish consistent read; derive noData and exclusion details;\nconstruct immutable owned ReportSnapshot with new UUID
+ note right of Service
+  Freeze report type, hub labels, normalised filters,
+  date basis, time zone, generation time and result values.
+  Derive duration exclusions from calculator results.
+  Zero denominators/samples remain absent for N/A display.
+ end note
+ Service -> Service : Recheck current reporting access before publishing;\nbegin atomic snapshot-storage transaction
+ Service -> Snapshots : save(snapshot)
+ Snapshots --> Service : Saved
+ Service -> Service : Commit snapshot storage
+ Service --> Controller : ReportSnapshot
+
+ Controller --> View : Render this snapshot using its stored labels and values
+ alt snapshot.noData is true
+  View --> Manager : No-data message; zero counts/totals and N/A undefined measures
+ else Matching report records exist
+  View --> Manager : Report results with applicable N/A measures and exclusions
+ end
+ note over View, Manager
+  Show filters, date basis, time zone and generation time.
+  Export action identifies this displayed snapshot ID.
+ end note
+
+else Read, calculation or snapshot-storage failure
+ Service -> Service : End/roll back active transaction; do not publish an incomplete snapshot
+ Service --> Controller : Generation error
+ Controller --> View : Preserve previous snapshot with its original labels; show separate error
+ View --> Manager : Retry generation or review previous report
+end
+
+legend bottom
+ Assigned owner: Châu Gia Huy — 523K0041
+ AI-assisted design draft for team review.
+
+ The failure branch applies at the failing step; subsequent generation work is skipped.
+ Permission loss at the publishing check refuses access and hides protected data,
+ rather than displaying a previously authorised report.
+ Preserve old reports on ordinary filter/generation errors only while access is valid.
+
+ Read all source facts from one consistent database read view.
+ End that read before the separate snapshot-metadata write transaction.
+ Persist calculated copies without re-reading newer business records.
+ Generation time identifies the source capture, not CSV-export time.
+ Business records are never modified by report generation.
+ Successful empty reports are saved; failed generations do not overwrite old snapshots.
+
+ Sales: delivered food sales after discounts, excluding delivery fees;
+ completed refunds separately by refund-completion time.
+ Workload: active orders/capacity, using unrounded classification thresholds.
+ Delivery: final delivered/failed outcomes; average duration uses valid successful jobs only.
+ Invalid durations are excluded from that measure and disclosed without changing outcome counts.
+
+ Each new generation has a new snapshot ID.
+ If the response is lost after saving, a repeated generation may create another snapshot;
+ this creates reporting metadata only, never another business transaction.
+ Later view requests use getSnapshot(accountId, snapshotId)
+ and recheck current permission and generating-account ownership.
+endlegend
+@enduml

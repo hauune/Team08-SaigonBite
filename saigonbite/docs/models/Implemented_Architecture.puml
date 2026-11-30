@@ -1,0 +1,33 @@
+@startuml
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title SaigonBite — version 0.2.0 implemented packages
+package "Thymeleaf views" as View
+package "web" as Web
+package "application" as Application
+package "domain" as Domain
+package "persistence.repository" as Repo
+package "persistence.Store" as Store
+database "SQLite (21 tables)" as DB
+View ..> Web
+Web ..> Application
+Application ..> Domain
+Application ..> Repo
+Application ..> Store : transaction boundary
+Repo ..> Store : bound SQL primitives
+Store ..> DB
+note right of Application
+CheckoutService, PricingService
+OrderModificationService, KitchenOrderService
+DeliveryService, BrandManagementService
+MenuItemManagementService, ReportingService
+DashboardService, RefundService, CashHandoverService
+ApplicationSupport shares permissions, audit and request replay.
+DemoService is a compatibility facade.
+end note
+@enduml

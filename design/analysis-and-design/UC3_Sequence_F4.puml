@@ -1,0 +1,154 @@
+@startuml
+title UC3 — Place an Order\nSequence F4: Accept an order atomically
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+  ParticipantBackgroundColor #EDF6F4
+  ParticipantBorderColor #326963
+  LifeLineBorderColor #326963
+  ArrowColor #326963
+}
+hide footbox
+autonumber
+
+control "OrderController" as Controller
+control "CheckoutService" as Checkout
+participant "CheckoutQuotationRepository" as Quotes
+participant "CheckoutAttemptRepository" as Attempts
+participant "OrderRepository" as Orders
+participant "PaymentRepository" as Payments
+participant "VoucherRepository" as Vouchers
+participant "OrderHistoryRepository" as History
+
+note over Controller, History
+  Entry: customer submits PlaceOrderRequest(quotationId, checkoutAttemptId).
+  Controller verifies the authenticated customer session before delegating.
+  Responses below are rendered or redirected by the controller.
+end note
+
+Controller -> Checkout : placeOrder(customerId, request)
+Checkout -> Checkout : Begin write transaction before final reads;
+note right of Checkout
+  All repository calls use the same transaction connection.
+  Protect quotation state, capacity and voucher allowance
+  against conflicting writes until commit or rollback.
+end note
+
+Checkout -> Quotes : findById(request.quotationId)
+Quotes --> Checkout : Optional<CheckoutQuotation>
+
+break Quotation missing or not owned; current customer access denied
+  Checkout -> Checkout : Roll back transaction
+  Checkout --> Controller : Access or quotation error
+end
+
+Checkout -> Attempts : findAcceptedOrderId(customerId, request.checkoutAttemptId)
+Attempts --> Checkout : Optional<Long>
+
+alt Attempt already accepted
+  Checkout -> Orders : findById(savedOrderId)
+  Orders --> Checkout : Existing order with lines
+  Checkout -> Checkout : Verify saved order matches quotation.acceptedOrderId\nand the authenticated customer
+
+  alt Attempt reused for a different quotation or binding inconsistent
+    Checkout -> Checkout : Roll back transaction
+    Checkout --> Controller : Attempt conflict; no new order
+  else Original accepted attempt
+    Checkout -> Payments : findByOrderId(savedOrderId)
+    Payments --> Checkout : Existing payment
+    Checkout -> Checkout : End transaction; build OrderConfirmation\nfrom authorised persisted order and payment
+    Checkout --> Controller : Existing OrderConfirmation; no new writes
+  end
+
+else Attempt has no accepted result
+  alt Quotation is not OPEN
+    Checkout -> Checkout : Roll back transaction
+    Checkout --> Controller : Quotation already accepted or invalidated;\nno new order
+
+  else Owned OPEN quotation
+    group Final business checks under transaction protection
+      Checkout -> Checkout : Reload current customer, hub, catalogue and voucher facts;\nrepeat relevant F1 validations and F2 calculations
+      note right of Checkout
+        Use the repository/service interactions shown in F1/F2.
+        Do not create a new quotation during this recheck.
+
+        Verify active hub, brand and item, available offerings,
+        hub membership, distance, remaining capacity and voucher limit.
+        Recheck permitted payment method; online requires stored SUCCESS.
+        Compare current item facts and calculated amounts
+        with the immutable quotation.
+      end note
+    end
+
+    alt Final business checks fail or quotation facts have changed
+      Checkout -> Checkout : quotation.invalidate()
+      Checkout -> Quotes : save(quotation)
+      Quotes --> Checkout : Saved
+      Checkout -> Checkout : Commit invalidation only
+      Checkout --> Controller : Explain failure; request a fresh quotation
+
+    else Final checks pass and accepted amounts match quotation
+      alt Acceptance writes and commit complete successfully
+      Checkout -> Checkout : Order.createPlaced(customer, hub, quotation)
+      Checkout -> Orders : save(order)
+      Orders --> Checkout : Order with generated order and line IDs
+
+      alt Selected method is COD
+        Checkout -> Checkout : Payment.createPendingCod(order.totalAmount)
+      else Permitted online method with stored SUCCESS
+        Checkout -> Checkout : Payment.createPaidSimulation(method, order.totalAmount)
+      end
+      Checkout -> Payments : save(order.orderId, payment)
+      Payments --> Checkout : Saved payment
+
+      opt Eligible voucher applied
+        Checkout -> Checkout : VoucherUsage.createApplied(order, voucher,\nquotation voucher discount)
+        Checkout -> Vouchers : saveUsage(usage)
+        Vouchers --> Checkout : Saved usage
+      end
+
+      Checkout -> Checkout : OrderStatusHistory.recordInitialPlaced(order,\ncustomerAccountId, acceptanceTime)
+      Checkout -> History : save(initialHistory)
+      History --> Checkout : Saved
+      Checkout -> Checkout : quotation.markAccepted(order.orderId, acceptanceTime)
+      Checkout -> Quotes : save(quotation)
+      Quotes --> Checkout : Saved
+      Checkout -> Attempts : saveAccepted(customerId, request.checkoutAttemptId, order.orderId)
+      Attempts --> Checkout : Saved
+
+        Checkout -> Checkout : Commit transaction; build OrderConfirmation
+        Checkout --> Controller : New OrderConfirmation
+      else Any repository operation or commit fails
+        Checkout -> Checkout : Skip remaining work; roll back transaction;\ndiscard modified in-memory objects
+        Checkout --> Controller : Saving error; retry unchanged request\nwith the same quotation ID and attempt ID
+      end
+    end
+  end
+end
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  Self-messages describe internal coordination or named entity operations.
+  Transaction management is an implementation concern, not a new domain class.
+  The failure branch applies at any database step; later calls are skipped.
+  Failed invalidation storage also rolls back and returns a saving error.
+  A missing payment/order on replay is an integrity error, never a new acceptance.
+
+  Success commits Order, OrderLine, Payment, optional VoucherUsage,
+  initial history, quotation acceptance and attempt result together.
+  A replay checks the saved result before current business eligibility checks.
+  Authentication and ownership checks still apply to every replay.
+
+  Unique customer + attempt ID; one accepted order per quotation.
+  The saved order and quotation establish the original attempt binding.
+  An unchanged retry cannot create a second payment or consume another voucher use.
+  After a lost success response, a retry returns the saved confirmation.
+  Revised checkout uses a new quotation and a new attempt ID.
+endlegend
+@enduml

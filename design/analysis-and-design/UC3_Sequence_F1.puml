@@ -1,0 +1,123 @@
+@startuml
+title UC3 — Place an Order\nSequence F1: Create a checkout quotation
+
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 240
+skinparam sequence {
+  ParticipantBackgroundColor #EDF6F4
+  ParticipantBorderColor #326963
+  ActorBorderColor #326963
+  LifeLineBorderColor #326963
+  ArrowColor #326963
+}
+hide footbox
+autonumber
+
+actor Customer
+boundary "Checkout pages" as View
+control "OrderController" as Controller
+control "CheckoutService" as Checkout
+participant "CustomerRepository" as Customers
+participant "HubRepository" as Hubs
+participant "CatalogueRepository" as Catalogue
+participant "CheckoutQuotationRepository" as Quotations
+
+Customer -> View : Request quotation
+View -> Controller : requestQuotation(request: CheckoutRequest)
+Controller -> Controller : Resolve customerId from signed-in session
+
+break Not signed in or customer access denied
+  Controller --> View : Sign-in redirect or access error
+  View --> Customer : Display response
+end
+
+Controller -> Checkout : createQuotation(customerId, request)
+Checkout -> Customers : findById(customerId)
+Customers --> Checkout : Optional<Customer>
+
+break Customer missing or not eligible to use checkout
+  Checkout --> Controller : Access or eligibility error
+  Controller --> View : Display error
+  View --> Customer : Explain checkout is unavailable
+end
+
+Checkout -> Checkout : Validate required delivery fields, coordinate ranges,\nnon-empty item selection and positive quantities
+
+break Invalid request fields
+  Checkout --> Controller : Field validation errors
+  Controller --> View : Redisplay checkout with valid entries retained
+  View --> Customer : Display field errors
+end
+
+Checkout -> Hubs : findById(request.hubId)
+Hubs --> Checkout : Optional<Hub>
+
+break Hub missing or inactive
+  Checkout --> Controller : Hub selection error
+  Controller --> View : Redisplay checkout with explanation
+  View --> Customer : Select an available hub
+end
+
+Checkout -> Catalogue : findOfferingsByIds(requested offering IDs)
+Catalogue --> Checkout : Offerings with linked MenuItem and Brand facts
+Checkout -> Checkout : Match every requested ID; verify selected hub;\ncheck active brand, active item and available offering
+
+break Any offering missing, from another hub or unavailable
+  Checkout --> Controller : Item availability or selection errors
+  Controller --> View : Redisplay checkout with explanation
+  View --> Customer : Review item selection
+end
+
+ref over Checkout
+  UC3 Sequence F2 — Calculate price and check eligibility
+  Uses server-read customer, hub and catalogue facts.
+  Returns quoted items, PriceBreakdown and optional voucher identity,
+  or a distance, capacity or voucher error.
+end ref
+
+break Pricing or eligibility check fails
+  Checkout --> Controller : Checkout error; no usable quotation created
+  Controller --> View : Redisplay checkout with valid entries retained
+  View --> Customer : Correct checkout details
+end
+
+Checkout -> Checkout : Construct server-owned OPEN CheckoutQuotation\nwith customerId, new UUID and creation time
+note right of Checkout
+  Copy delivery details and quoted item values.
+  Store calculated prices and optional voucher ID.
+  Payment selection and simulation outcome start absent.
+end note
+
+Checkout -> Quotations : save(quotation)
+
+alt Quotation saved successfully
+  Quotations --> Checkout : Saved
+  Checkout --> Controller : CheckoutQuotation
+  Controller --> View : Render checkout quotation and payment choices
+  View --> Customer : Display items, delivery fee, discounts and total
+else Quotation storage fails
+  Quotations --> Checkout : Persistence failure
+  Checkout --> Controller : Quotation unavailable; retry permitted
+  Controller --> View : Display error; retain valid checkout entries
+  View --> Customer : Retry quotation request
+end
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  Messages to CheckoutService itself describe internal work,
+  not additional public methods in the class diagram.
+  F2 is expanded in the companion sequence diagram.
+  Errors describe outcomes; Java exception types are not fixed here.
+
+  This interaction creates no Order, Payment or VoucherUsage.
+  Quoting does not reserve hub capacity or voucher allowance.
+  Order acceptance rechecks current conditions in its own transaction.
+  A storage error must not leave a partially stored quotation.
+endlegend
+@enduml

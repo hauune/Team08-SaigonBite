@@ -1,0 +1,5 @@
+Submission drafts retained for continuation, 30 November 2026.
+
+The report and Part 2 presentation are earlier snapshots. The code is now version 0.2.0. Final report sections IV–V must incorporate the current implementation mapping, diagrams and 16-test evidence. The new workbook records the current status. Part 3 slides and final video remain to be prepared. Contribution signatures must come from the actual members.
+
+No file here is proof of official eLearning submission. The student will upload the final files personally.

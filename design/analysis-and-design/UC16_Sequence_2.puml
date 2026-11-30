@@ -1,0 +1,101 @@
+@startuml
+title UC16 — Produce Management Reports\nSequence 2: Export the displayed report as CSV
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+ ParticipantBackgroundColor #EDF6F4
+ ParticipantBorderColor #326963
+ LifeLineBorderColor #326963
+ ArrowColor #326963
+}
+hide footbox
+autonumber
+
+actor Manager
+boundary "Report results page" as View
+control "ReportController" as Controller
+control "ReportExportService" as Export
+participant "ReportSnapshotRepository" as Snapshots
+control "CsvFormatter" as Formatter
+
+note over Manager, Formatter
+ Entry: Manager selects Export for a displayed report snapshot from Sequence 1.
+ The page submits its snapshot ID, not report values or new filters.
+ Controller resolves accountId from the authenticated session on every request.
+end note
+
+loop Initial export; repeat only after export error if Manager chooses retry
+ Manager -> View : Export CSV / retry export of the same snapshot
+ View -> Controller : exportCsv(snapshotId)
+ Controller -> Export : exportCsv(accountId, snapshotId)
+ Export -> Export : Recheck active Manager permission; validate snapshot ID
+
+ break Manager permission denied
+  Export --> Controller : Export refused; no CSV returned
+  Controller --> View : Access-error response
+  View --> Manager : Display access refusal; hide protected report data
+ end
+
+ Export -> Snapshots : findById(snapshotId)
+ Snapshots --> Export : Optional<ReportSnapshot>
+
+ break Snapshot missing or not owned by this Manager
+  Export --> Controller : Snapshot unavailable; no CSV returned
+  Controller --> View : Unavailable-snapshot response
+  View --> Manager : Generate a report again through Sequence 1
+ end
+
+ alt CSV creation succeeds
+  Export -> Formatter : format(snapshot)
+  Formatter -> Formatter : Build metadata and report rows from stored values;\nformat displayed numbers/N/A and include applicable exclusions
+  Formatter -> Formatter : Escape text cells, delimiters, quotes and line breaks;\nencode UTF-8 and generate a safe file name
+  Formatter --> Export : CsvDownload(fileName, contentType, content)
+  Export --> Controller : CsvDownload
+  Controller --> View : ResponseEntity<byte[]> with CSV content type\nand attachment filename
+  View --> Manager : Offer CSV download; keep displayed report available
+
+  break CSV response returned successfully
+   note over Manager, View
+    Export operation ends.
+    Manager may download the file or return to the report.
+   end note
+  end
+
+ else Snapshot read or CSV formatting fails
+  Export --> Controller : Export error; no partial CSV returned
+  Controller --> View : Error response; displayed report preserved
+  View --> Manager : Explain export failed; offer retry or return to report
+ end
+end
+
+legend bottom
+ Assigned owner: Châu Gia Huy — 523K0041
+ AI-assisted design draft for team review.
+
+ On a repository failure, skip formatting and return the export-error response.
+ Missing/unowned snapshots and permission denial end the current export operation.
+ Ordinary export errors allow an optional retry with the same snapshot ID.
+ Every retry repeats permission and ownership checks.
+ The UI handles failed downloads without replacing the displayed snapshot.
+
+ CSV includes report type, stored filters and labels, date basis, time zone,
+ generation time, headings, displayed values and applicable exclusions.
+ Include the no-data indication, zero counts/totals and N/A undefined measures
+ when present in the displayed snapshot.
+ Report generation time is preserved; it is not replaced by export time.
+
+ Export uses the immutable stored snapshot only.
+ Do not recalculate results or query newer Order, Payment, refund or DeliveryJob facts.
+ Later business changes cannot alter the exported values for this snapshot.
+ CSV quoting preserves delimiters/newlines; spreadsheet formula-like text is handled as text.
+
+ Export changes neither business records nor the stored snapshot.
+ A failed download can be retried without creating a new report.
+ Updated results require a new generation through Sequence 1.
+ Snapshot removal remains a separate supporting function.
+endlegend
+@enduml

@@ -1,0 +1,161 @@
+@startuml
+title UC5 — Edit or Cancel an Order\nDesign B: Requests, edit quotation and entity operations
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class OrderEditRequest <<request>> {
+  -reviewedVersion: long
+  -items: List<ItemSelection>
+  -deliveryDetails: DeliveryDetails
+  -voucherCode: String
+}
+class UpdateOrderRequest <<request>> {
+  -orderId: Long
+  -editQuotationId: UUID
+  -requestId: UUID
+}
+class CancelOrderRequest <<request>> {
+  -orderId: Long
+  -reviewedVersion: long
+  -reason: String
+  -requestId: UUID
+}
+
+class OrderEditQuotation <<checkout state>> {
+  -quotationId: UUID
+  -orderId: Long
+  -customerId: Long
+  -hubId: Long
+  -reviewedVersion: long
+  -createdAt: Instant
+  -deliveryDetails: DeliveryDetails
+  -quotedItems: List<QuotedItem>
+  -price: PriceBreakdown
+  -voucherId: Long
+  -status: EditQuotationStatus
+  -appliedVersion: Long
+  -appliedAt: Instant
+  +invalidate(): void
+  +markApplied(newVersion: long, time: Instant): void
+}
+
+class Order <<entity, partial>> {
+  -orderId: Long
+  -status: OrderStatus
+  -version: long
+  +applyEdit(quotation: OrderEditQuotation): void
+  +cancel(): void
+}
+
+class Payment <<entity, partial>> {
+  -method: PaymentMethod
+  -status: PaymentStatus
+  -amount: BigDecimal
+  +revisePendingCodAmount(newAmount: BigDecimal): void
+}
+
+class CancellationResult <<response>> {
+  -orderId: Long
+  -status: OrderStatus
+  -cancelledAt: Instant
+  -refundRequestId: Long
+}
+
+OrderEditRequest -[hidden]right-> UpdateOrderRequest
+UpdateOrderRequest -[hidden]right-> CancelOrderRequest
+OrderEditRequest -[hidden]down-> OrderEditQuotation
+UpdateOrderRequest -[hidden]down-> Order
+CancelOrderRequest -[hidden]down-> CancellationResult
+Order -[hidden]down-> Payment
+
+Order ..> OrderEditQuotation : reads validated replacement values
+
+note bottom of OrderEditRequest
+  Order ID comes from the route during quotation creation.
+  reviewedVersion is the version shown to the customer.
+  Require at least one item and positive quantities.
+  Items must belong to the order's existing hub.
+  Validate delivery fields and coordinates as in UC3.
+  voucherCode is optional; no code requests voucher removal.
+  Never accept posted prices, customer identity or payment method.
+end note
+
+note bottom of OrderEditQuotation
+  Stored server-side; owned by customerId and bound to
+  one order, its fixed hub and reviewed version.
+  Initial status OPEN; contents and prices are immutable.
+  Revised edit content creates a new quotation.
+  Only OPEN may become APPLIED or INVALIDATED.
+
+  Reuse ItemSelection, DeliveryDetails, QuotedItem
+  and PriceBreakdown definitions from UC3.
+  Store copies of value objects, not objects owned by
+  another quotation or order confirmation.
+  Nullable: voucherId, appliedVersion and appliedAt.
+end note
+
+note right of Order
+  applyEdit and cancel require current PLACED status.
+  applyEdit checks matching order/hub/reviewed version,
+  replaces order lines and delivery/amount snapshots,
+  and preserves identity, placedAt and payment method.
+  An edit leaves status PLACED; cancel sets CANCELLED.
+
+  Service validates current business facts and payment rules.
+  Conditional repository save increments version once.
+  Stale version or failed save rolls back all changes.
+end note
+
+note bottom of Payment
+  revisePendingCodAmount accepts only PENDING COD payments.
+  Set amount to the accepted revised order total.
+  Online-paid edits must keep the original total;
+  their Payment remains unchanged.
+end note
+
+note bottom of CancellationResult
+  status is CANCELLED after successful cancellation.
+  cancelledAt comes from the saved cancellation history.
+  COD: refundRequestId is absent.
+  Online-paid: reference the Pending full-refund request.
+  Cancellation does not itself execute the refund.
+end note
+
+legend bottom
+  Assigned owner: Huỳnh Lê Huy Hiển — 523K0039
+  AI-assisted design draft for team review.
+
+  EditQuotationStatus: OPEN, APPLIED, INVALIDATED.
+  Long appliedVersion is nullable; long reviewedVersion is required.
+  Monetary values use BigDecimal in VND; timestamps use Instant.
+  Fields are private; constructors/accessors are omitted.
+  Repeated Order and Payment are the shared classes, not new entities.
+
+  OrderModificationService checks ownership and current state on every request.
+  Edit success returns the existing OrderConfirmation response type.
+  Save order, affected payment/voucher usage, audit and edit-quotation state together.
+  Edits without status changes use AuditEntry; cancellation adds OrderStatusHistory.
+  Cancellation also saves its refund request, if required, in the same transaction.
+  Historical voucher usage is retained and does not restore allowance.
+
+  A stored operation result binds customer + requestId to operation,
+  order and original payload; mismatched reuse is refused.
+  Check successful retries before current status/version checks,
+  after authenticating and verifying ownership.
+  Unchanged retries reuse requestId; revised submissions use a new requestId.
+  Acceptance checks an edit quotation is still OPEN and applies it at most once.
+  Failed writes leave persisted business records unchanged.
+endlegend
+@enduml

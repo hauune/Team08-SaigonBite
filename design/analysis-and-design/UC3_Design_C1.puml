@@ -1,0 +1,90 @@
+@startuml
+title UC3 — Place an Order\nDesign C1: Checkout request objects
+
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 45
+skinparam ranksep 45
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+class CheckoutRequest <<request>> {
+  -hubId: Long
+  -voucherCode: String
+}
+
+class ItemSelection <<request value>> {
+  -offeringId: Long
+  -quantity: int
+}
+
+class DeliveryDetails <<value object>> {
+  -recipientName: String
+  -contactDetails: String
+  -addressText: String
+  -latitude: BigDecimal
+  -longitude: BigDecimal
+}
+
+class PaymentSelectionRequest <<request>> {
+  -quotationId: UUID
+  -method: PaymentMethod
+}
+
+class PaymentSimulationRequest <<request>> {
+  -quotationId: UUID
+  -outcome: SimulationOutcome
+}
+
+class PlaceOrderRequest <<request>> {
+  -quotationId: UUID
+  -checkoutAttemptId: UUID
+}
+
+CheckoutRequest "1" *-- "1..*" ItemSelection : items
+CheckoutRequest "1" *-- "1" DeliveryDetails : deliveryDetails
+
+PaymentSelectionRequest -[hidden]down-> PaymentSimulationRequest
+PaymentSimulationRequest -[hidden]down-> PlaceOrderRequest
+
+note bottom of CheckoutRequest
+  voucherCode is optional.
+  Require at least one item and quantity > 0.
+  All offerings must belong to hubId.
+
+  No client-submitted prices or discounts.
+  Customer identity comes from the session.
+end note
+
+note bottom of DeliveryDetails
+  Populated from a saved address or manual entry.
+  Validate required recipient/contact/address fields.
+  Validate coordinate ranges.
+  Server calculates distance and delivery fee.
+end note
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  Request objects carry input; they do not grant permission.
+  Resolve every quotation against its authenticated owner.
+  PaymentMethod: COD, MOMO, VIETQR, VISA, MASTERCARD.
+  SimulationOutcome: SUCCESS, FAILED, CANCELLED.
+
+  An unchanged acceptance retry reuses checkoutAttemptId.
+  A revised checkout uses a new quotation and attempt ID.
+  Simulation outcomes are selectable only because this is a demo.
+  No real payment credentials are collected.
+
+  Fields are private; validated constructors/accessors omitted.
+endlegend
+@enduml

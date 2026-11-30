@@ -1,0 +1,148 @@
+@startuml
+title UC7 — Confirm or Reject an Incoming Order\nSequence 2: Reject an incoming order
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 220
+skinparam sequence {
+ ParticipantBackgroundColor #EDF6F4
+ ParticipantBorderColor #326963
+ LifeLineBorderColor #326963
+ ArrowColor #326963
+}
+hide footbox
+autonumber
+
+control "KitchenOrderController" as Controller
+control "KitchenOrderService" as Service
+participant "HubStaffRepository" as Staff
+participant "OrderRepository" as Orders
+participant "KitchenDecisionAttemptRepository" as Attempts
+participant "PaymentRepository" as Payments
+participant "RefundRequestRepository" as Refunds
+participant "OrderHistoryRepository" as History
+participant "AuditEntryRepository" as Audit
+
+note over Controller, Audit
+ Entry: KitchenStaff reviews the order and submits REJECT with a reason.
+ Controller resolves accountId from the authenticated session.
+ KitchenDecisionRequest includes orderId, reviewedVersion, decision, reason and requestId.
+end note
+
+Controller -> Service : decideOrder(accountId, request: KitchenDecisionRequest)
+Service -> Service : Begin protected write transaction;\nrecheck active account and KitchenStaff role
+Service -> Staff : findByAccountId(accountId)
+Staff --> Service : Current Optional<HubStaff>
+Service -> Orders : findById(request.orderId)
+Orders --> Service : Optional<Order>
+
+break Current access invalid, staff/order missing or order belongs to another hub
+ Service -> Service : Roll back
+ Service --> Controller : Access error; no decision saved
+end
+
+Service -> Attempts : findSuccessful(accountId, request.requestId)
+Attempts --> Service : Optional stored decision binding and result
+
+alt Successful result already exists
+ alt Binding matches orderId, REJECT, reviewedVersion and original reason
+  Service -> Service : End transaction without writes
+  Service --> Controller : Original KitchenDecisionResult; no duplicate refund request
+ else Request ID reused for another payload
+  Service -> Service : Roll back
+  Service --> Controller : Request conflict
+ end
+
+else No successful result
+ alt Order not PLACED, stale reviewedVersion, decision not REJECT or reason empty
+  Service -> Service : Roll back
+  Service --> Controller : State/version/validation error; retain valid reason entry
+
+ else Current PLACED order and valid rejection request
+  Service -> Payments : findByOrderId(order.orderId)
+  Payments --> Service : Optional<Payment>
+  Service -> Service : Verify order/payment link and matching amount;\nrequire PENDING COD or PAID online payment
+
+  alt Payment missing or inconsistent
+   Service -> Service : Roll back
+   Service --> Controller : Payment integrity error; rejection not saved
+
+  else Payment valid
+   opt Online-paid order
+    Service -> Refunds : findByPaymentId(payment.paymentId)
+    Refunds --> Service : Existing refund requests and reserved amounts
+    Service -> Service : Check full refund amount is available;\nprevent overlapping full-refund requests
+   end
+
+   alt Online refund eligibility or reservation check fails
+    Service -> Service : Roll back
+    Service --> Controller : Refund conflict; no rejection changes saved
+
+   else COD or valid full-refund eligibility
+    alt All rejection writes and commit complete successfully
+     Service -> Service : order.reject()
+     Service -> Orders : saveIfVersionMatches(order, request.reviewedVersion)
+     Orders --> Service : true; version incremented once
+
+     alt Online-paid order
+      Service -> Service : RefundRequest.forKitchenRejection(payment, request.reason, time)
+      Service -> Refunds : save(refundRequest)
+      Refunds --> Service : Pending RefundRequest with generated ID
+     else COD order
+      note over Service, Payments
+       No refund request; COD Payment remains PENDING.
+       No cash has been collected.
+      end note
+     end
+
+     Service -> Service : Construct PLACED-to-REJECTED history\nwith accountId, reason and decision time
+     Service -> History : save(rejectionHistory)
+     History --> Service : Saved
+     Service -> Audit : save(rejectionAuditEntry)
+     Audit --> Service : Saved
+     Service -> Service : Build KitchenDecisionResult: REJECTED, new version,\nsaved time/reason and optional refundRequestId
+     Service -> Attempts : saveSuccessful(accountId, request.requestId, binding, result)
+     Attempts --> Service : Saved
+     Service -> Service : Commit transaction
+     Service --> Controller : KitchenDecisionResult
+
+    else Version condition fails, another write fails or commit fails
+     Service -> Service : Skip remaining work; roll back; discard modified objects
+     Service --> Controller : Version conflict: reload; saving error: retry\nunchanged request with the same requestId
+    end
+   end
+  end
+ end
+end
+
+legend bottom
+ Assigned owner: Huỳnh Lê Huy Hiển — 523K0039
+ AI-assisted design draft for team review.
+
+ Controller displays the result/error on the kitchen order pages.
+ Recheck current role and staff hub membership before every replay.
+ Check saved success before current order state/version validation.
+ A new request cannot reject an already decided order.
+
+ Rejection applies to the whole order and requires a non-empty reason.
+ It does not require passing the confirmation availability check.
+ Preserve accepted item names, quantities, prices, discounts and delivery snapshots.
+ Rejection does not automatically archive items or change offering availability.
+ Retain voucher usage history; restore no voucher allowance.
+ REJECTED stops counting toward active workload; no separate counter decrement.
+
+ Online rejection creates a PENDING full-refund request for payment.amount,
+ reasonType KITCHEN_REJECTION and no source Complaint.
+ Approval and simulated processing occur in the separate refund flow.
+ Rejection itself changes neither Payment status nor refundedAmount.
+
+ Save order/version, optional refund request, history, audit and retry result
+ together using one protected transaction connection.
+ Refund checks and request creation share that transaction protection.
+ On a failed step, skip later writes and roll back all changes.
+ Read failures also abort the transaction and return an error.
+ Unchanged retries reuse requestId; revised payloads use a new requestId.
+endlegend
+@enduml

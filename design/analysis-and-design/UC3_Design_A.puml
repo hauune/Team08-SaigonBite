@@ -1,0 +1,94 @@
+@startuml
+title UC3 — Place an Order\nDesign A: Main path across four layers
+
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam nodesep 35
+skinparam ranksep 35
+skinparam class {
+  BackgroundColor #EDF6F4
+  BorderColor #326963
+  FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+package "View" #FFF8E8 {
+  class "Checkout pages" as Pages <<boundary>> {
+    menu.html
+    checkout.html
+    payment-simulation.html
+    order-confirmation.html
+  }
+}
+
+package "Controller" #F1F4F8 {
+  class OrderController <<controller>> {
+    +showMenu(hubId: Long): String
+    +showCheckout(): String
+    +requestQuotation(request: CheckoutRequest): String
+    +choosePaymentMethod(request: PaymentSelectionRequest): String
+    +simulatePayment(request: PaymentSimulationRequest): String
+    +submitOrder(request: PlaceOrderRequest): String
+  }
+}
+
+package "Domain and services" #F0F7F5 {
+  class CheckoutService <<service>> {
+    +createQuotation(customerId: Long, request: CheckoutRequest): CheckoutQuotation
+    +getPaymentMethods(customerId: Long): Set<PaymentMethod>
+    +choosePaymentMethod(customerId: Long, request: PaymentSelectionRequest): PaymentMethod
+    +simulatePayment(customerId: Long, request: PaymentSimulationRequest): SimulationOutcome
+    +placeOrder(customerId: Long, request: PlaceOrderRequest): OrderConfirmation
+  }
+}
+
+package "Data access: selected interfaces" #F1F4F8 {
+  interface OrderRepository {
+    +findById(orderId: Long): Optional<Order>
+    +countActiveByHub(hubId: Long): int
+    +save(order: Order): Order
+  }
+
+  interface CheckoutQuotationRepository {
+    +findById(quotationId: UUID): Optional<CheckoutQuotation>
+    +save(quotation: CheckoutQuotation): void
+  }
+
+  interface CheckoutAttemptRepository {
+    +findAcceptedOrderId(customerId: Long, attemptId: UUID): Optional<Long>
+    +saveAccepted(customerId: Long, attemptId: UUID, orderId: Long): void
+  }
+}
+
+Pages ..> OrderController : submits / displays
+OrderController ..> CheckoutService : delegates
+CheckoutService ..> OrderRepository
+CheckoutService ..> CheckoutQuotationRepository
+CheckoutService ..> CheckoutAttemptRepository
+
+OrderRepository -[hidden]down-> CheckoutQuotationRepository
+CheckoutQuotationRepository -[hidden]down-> CheckoutAttemptRepository
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  Dashed arrow: dependency, not workflow order.
+  Controller obtains customerId from the signed-in session.
+  Its String result identifies a Thymeleaf view or redirect.
+
+  placeOrder coordinates atomic acceptance and duplicate handling.
+  Stored quotations belong to one customer and are consumed on acceptance.
+  Capacity/voucher eligibility is rechecked with concurrency protection.
+
+  This is a partial overview of the four layers.
+  Helper services, entities, DTOs and remaining repositories
+  are expanded in companion design diagrams.
+  Repository interfaces receive SQLite implementations later.
+endlegend
+@enduml

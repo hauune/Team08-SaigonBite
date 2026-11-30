@@ -1,0 +1,50 @@
+@startuml
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #326963
+skinparam classBackgroundColor #EDF6F4
+skinparam classBorderColor #326963
+title SaigonBite selected subsystem use cases
+left to right direction
+actor Customer as CustomerActor
+actor "Kitchen Staff" as Kitchen
+actor Shipper
+actor "Menu Administrator" as Admin
+actor Manager
+actor "Office Staff" as Office
+rectangle "SaigonBite Online Food Delivery Hub Platform" {
+ usecase "UC3 Place an Order\n523K0038" as UC3
+ usecase "UC5 Edit or Cancel an Order\n523K0039" as UC5
+ usecase "UC7 Confirm or Reject\n523K0039" as UC7
+ usecase "UC10 Deliver an Order\n523K0041" as UC10
+ usecase "UC14 Brands and Menu Items\n523K0038" as UC14
+ usecase "UC16 Management Reports\n523K0041" as UC16
+ usecase "Browse and track own order" as Browse
+ usecase "Prepare, mark Ready and assign" as Prep
+ usecase "Record COD handover" as Cash
+ usecase "Review complaints and simulate refunds" as Refund
+}
+CustomerActor -- UC3
+CustomerActor -- UC5
+CustomerActor -- Browse
+Kitchen -- UC7
+Kitchen -- Prep
+Kitchen -- Cash
+Shipper -- UC10
+Shipper -- Cash
+Admin -- UC14
+Manager -- UC16
+Office -- Refund
+note bottom of Refund
+Complaint handling is proposed scope.
+Current prototype implements only cancellation/rejection full refunds.
+end note
+
+legend bottom
+Assigned ownership: Team08: 523K0038, 523K0039, 523K0041
+AI-assisted model for team review
+endlegend
+@enduml

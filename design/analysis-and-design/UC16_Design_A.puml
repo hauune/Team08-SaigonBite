@@ -1,0 +1,132 @@
+@startuml
+title UC16 — Produce Management Reports\nDesign A: Application layers and reporting collaborators
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam class {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+ FontColor #183B38
+}
+skinparam ArrowColor #326963
+
+package "View" {
+ class "Management report pages" as Pages <<boundary>> {
+  reports.html
+  report-results.html
+ }
+}
+package "Controller" {
+ class ReportController <<controller>> {
+  +showOptions(): String
+  +generate(request: ReportRequest): String
+  +showSnapshot(snapshotId: UUID): String
+  +exportCsv(snapshotId: UUID): ResponseEntity<byte[]>
+ }
+}
+package "Domain and services" {
+ class ReportingService <<service>> {
+  +getOptions(accountId: Long): ReportOptions
+  +generateReport(accountId: Long, request: ReportRequest): ReportSnapshot
+  +getSnapshot(accountId: Long, snapshotId: UUID): ReportSnapshot
+ }
+ class ReportCalculator <<service>> {
+  +calculateSales(data: SalesReportData): SalesResults
+  +calculateWorkload(data: List<HubWorkloadData>): WorkloadResults
+  +calculateDelivery(data: DeliveryReportData): DeliveryResults
+ }
+ class ReportExportService <<service>> {
+  +exportCsv(accountId: Long, snapshotId: UUID): CsvDownload
+ }
+ class CsvFormatter <<service>> {
+  +format(snapshot: ReportSnapshot): CsvDownload
+ }
+}
+package "Data access" {
+ interface ReportingRepository {
+  +readSalesData(hubId: Long, start: Instant, endExclusive: Instant): SalesReportData
+  +readWorkloadData(hubId: Long): List<HubWorkloadData>
+  +readDeliveryData(hubId: Long, start: Instant, endExclusive: Instant): DeliveryReportData
+ }
+ interface ReportSnapshotRepository {
+  +save(snapshot: ReportSnapshot): void
+  +findById(snapshotId: UUID): Optional<ReportSnapshot>
+ }
+}
+
+Pages ..> ReportController : submits / displays
+ReportController ..> ReportingService
+ReportController ..> ReportExportService
+ReportingService ..> ReportingRepository
+ReportingService ..> ReportCalculator
+ReportingService ..> ReportSnapshotRepository
+ReportExportService ..> ReportSnapshotRepository
+ReportExportService ..> CsvFormatter
+
+note right of ReportingService
+  Require active Manager access on every request.
+  Validate report type and selected authorised hub filter.
+  Sales/Delivery require startDate <= endDate.
+  Workload ignores date parameters and stores no date range.
+
+  Resolve date boundaries in Asia/Ho_Chi_Minh.
+  Read business data consistently, calculate results,
+  then retain an immutable snapshot owned by this account.
+  Each successful generation creates a new snapshot.
+  Empty results also create a snapshot.
+
+  A failed generation preserves the previous displayed report
+  with its original filters, labels and generation time.
+end note
+
+note bottom of ReportCalculator
+  Sales: delivered food sales after discounts, excluding delivery fees;
+  completed refunds are separate, dated by refund completion.
+  Workload: current active orders/capacity, showing QUIET/NORMAL/FULL.
+  Delivery: final outcomes in the period; successful-delivery duration only.
+  Zero denominators display N/A; counts/totals may be zero.
+  Exclude invalid duration records from that measure and disclose their count.
+end note
+
+note right of ReportExportService
+  Recheck Manager permission and snapshot ownership for every export.
+  Missing/unavailable snapshot requires regeneration.
+  Export the stored snapshot; do not query newer business records.
+  Export failures preserve the displayed report and allow retry.
+end note
+
+note bottom of CsvFormatter
+  Encode UTF-8; escape CSV delimiters, quotes and line breaks.
+  Include report type, filters, date basis, generation time,
+  column headings, displayed values and applicable exclusions.
+  N/A and zero values match the displayed snapshot.
+  Treat text cells as text so spreadsheet formulas cannot execute on open.
+end note
+
+legend bottom
+  Assigned owner: Châu Gia Huy — 523K0041
+  AI-assisted design draft for team review.
+
+  Controller obtains accountId from the authenticated session.
+  String results identify Thymeleaf views or redirects.
+  CSV responses include filename, content type and download bytes.
+  A missing hubId means all authorised hubs, never unrestricted access.
+  Date queries use start-of-startDate inclusive to start-of-day-after-endDate exclusive.
+
+  Partial overview: requests, snapshot/results and download values appear in Design B.
+  ReportingRepository returns query projections of existing business records.
+  No duplicate Order, Payment or DeliveryJob domain entities are introduced.
+  Account access and authorised-hub lookups are shared collaborators.
+  Calculators and formatters perform no database writes.
+
+  Report generation/export does not modify business records.
+  Persisting a report snapshot changes reporting metadata only.
+  Existing snapshots are not overwritten when business data changes.
+  Snapshot removal is a separate supporting function for the generating Manager.
+endlegend
+@enduml

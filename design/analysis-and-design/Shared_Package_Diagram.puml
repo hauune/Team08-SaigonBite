@@ -1,0 +1,167 @@
+@startuml
+title SaigonBite — Shared Design\nPackage diagram: Java MVC application
+top to bottom direction
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam ArrowColor #326963
+skinparam package {
+ BackgroundColor #EDF6F4
+ BorderColor #326963
+ FontColor #183B38
+}
+
+package "SaigonBite application" {
+ package "web" as Web {
+ }
+ package "security" as Security {
+ }
+
+ package "application" {
+  package "service" as Services {
+ }
+  package "support" as Support {
+ }
+  package "dto" as DTO {
+ }
+  package "port" as Ports {
+ }
+ }
+
+ package "domain" as Domain {
+ }
+ package "persistence.sqlite" as Persistence {
+ }
+ package "config" as Config {
+ }
+}
+
+package "src/main/resources" {
+ package "templates" as Templates {
+ }
+ package "static" as Static {
+ }
+}
+
+database "SQLite\n./data/saigonbite.db" as Database
+
+Web ..> Services : invokes use cases
+Web ..> DTO : binds inputs / renders results
+Web ..> Security : authenticated session
+Web ..> Templates : selects Thymeleaf views
+Templates ..> Static : Bootstrap / CSS / scripts
+
+Services ..> Support : calculations / eligibility / formatting
+Services ..> Ports : repository and transaction contracts
+Services ..> DTO : requests / responses
+Services ..> Domain : entity operations / values
+
+Support ..> Ports : read contracts where needed
+Support ..> DTO : query projections / results
+Support ..> Domain : rules / values
+DTO ..> Domain : shared enum and value types
+Ports ..> Domain : persistent entities
+Ports ..> DTO : query and operation-result projections
+
+Persistence ..> Ports : implements contracts
+Persistence ..> Domain : maps stored entities
+Persistence ..> DTO : maps query projections
+Persistence --> Database : parameterised SQL / transactions
+
+Security ..> Ports : account / role access
+Security ..> Domain : account and role facts
+Config ..> Services : wires use-case services
+Config ..> Support : wires helper services
+Config ..> Persistence : configures SQLite implementations
+Config ..> Security : configures authentication / access
+
+note left of Web
+ Controllers:
+ OrderController, OrderManagementController,
+ KitchenOrderController, DeliveryController,
+ BrandController, MenuItemController,
+ ReportController.
+
+ Resolve identity from the authenticated session.
+ Delegate business operations to application services.
+end note
+
+note left of Services
+ CheckoutService, OrderModificationService,
+ KitchenOrderService, DeliveryService,
+ BrandManagementService, MenuItemManagementService,
+ ReportingService, ReportExportService.
+
+ Coordinate authorisation, business checks,
+ transaction boundaries and retry handling.
+end note
+
+note right of Support
+ PricingService, DistanceService,
+ HubCapacityService, VoucherService,
+ KitchenOrderEligibilityService, DeliveryFailurePolicy,
+ ReportCalculator, CsvFormatter.
+
+ Helpers that read records depend on ports.
+ Pure calculators/formatters do not access the database.
+end note
+
+note left of Ports
+ Repository interfaces from the use-case designs.
+ Transaction contracts provide consistent reads
+ and protected atomic writes without exposing JDBC to services.
+ Repository implementations never commit independently
+ inside a coordinated business transaction.
+end note
+
+note right of Domain
+ Shared business entities, immutable values and enums:
+ accounts, catalogue, orders, payments, vouchers,
+ delivery, cash handling, refunds, history,
+ audit and report snapshots.
+
+ No Spring MVC, Thymeleaf, JDBC or SQLite dependencies.
+ Entity operations enforce local invariants;
+ application services coordinate cross-record rules.
+end note
+
+note right of Persistence
+ SQLite repository implementations, row mapping,
+ connection management and transaction implementation.
+ One shared connection for each coordinated transaction.
+ Database constraints reinforce uniqueness and references.
+end note
+
+legend bottom
+ Shared design — Team08
+ Assigned contributors:
+ Nguyễn Trung Hậu — 523K0038
+ Huỳnh Lê Huy Hiển — 523K0039
+ Châu Gia Huy — 523K0041
+ AI-assisted design draft for team review.
+
+ Proposed Java root package: vn.edu.tdtu.saigonbite.
+ Nested labels resolve to application.service, application.support,
+ application.dto and application.port under that root.
+ Dashed arrows show dependencies, not execution order.
+
+ Ports contain the repository interfaces previously shown in Data access views;
+ persistence.sqlite contains their concrete SQLite implementations.
+ Query projections and request/result DTOs belong to application.dto;
+ entity-owned values such as PriceBreakdown belong to domain.
+ Do not introduce a domain-to-application or domain-to-persistence dependency.
+
+ Spring Boot MVC, Thymeleaf, Bootstrap, Maven and persistent SQLite.
+ Templates/static assets are resources, not Java packages.
+ Local database file belongs outside the packaged application and versioned source.
+ Use localhost:8080 for the planned demo; no real payment integration.
+ Supporting-function controllers/services follow the same package rules.
+ This is the planned structure; implementation and runtime testing remain outstanding.
+endlegend
+@enduml
+
+

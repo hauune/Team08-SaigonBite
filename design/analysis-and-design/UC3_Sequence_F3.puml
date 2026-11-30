@@ -1,0 +1,143 @@
+@startuml
+title UC3 — Place an Order\nSequence F3: Select payment and simulate an online payment
+skinparam backgroundColor White
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 240
+skinparam sequence {
+  ParticipantBackgroundColor #EDF6F4
+  ParticipantBorderColor #326963
+  LifeLineBorderColor #326963
+  ArrowColor #326963
+}
+hide footbox
+autonumber
+
+actor Customer
+boundary "Checkout pages" as View
+control "OrderController" as Controller
+control "CheckoutService" as Checkout
+participant "CustomerRepository" as Customers
+participant "CheckoutQuotationRepository" as Quotations
+entity "quotation: CheckoutQuotation" as Quote
+
+note over Customer, Quote
+  Entry: F1 has returned a stored OPEN quotation.
+  Each group is a separate HTTP request with its own response.
+  Authentication is checked before the controller delegates.
+end note
+
+group Request 1 — Select payment method
+  Customer -> View : Select payment method
+  View -> Controller : choosePaymentMethod(request: PaymentSelectionRequest)
+  Controller -> Controller : Resolve customerId from authenticated customer session
+  Controller -> Checkout : choosePaymentMethod(customerId, request)
+  Checkout -> Quotations : findById(request.quotationId)
+  Quotations --> Checkout : Optional<CheckoutQuotation>
+
+  alt Quotation missing, belongs to another customer or is not OPEN
+    Checkout --> Controller : Selection refused
+    Controller --> View : Display access or quotation-state error
+    View --> Customer : Explain selection is unavailable
+  else Owned OPEN quotation
+    Checkout -> Customers : findById(customerId)
+    Customers --> Checkout : Optional<Customer>
+    Checkout -> Checkout : Determine permitted methods from current customer type
+
+    alt Customer unavailable or requested method not permitted
+      Checkout --> Controller : Payment-method eligibility error
+      Controller --> View : Display error; retain stored payment state
+      View --> Customer : Review permitted methods
+    else Requested method permitted
+      Checkout -> Quote : selectPayment(request.method)
+      note right of Quote
+        If the method changes, clear the
+        previous simulation outcome.
+        Only an OPEN quotation can change.
+      end note
+      Checkout -> Quotations : save(quotation)
+
+      alt Save succeeds
+        Quotations --> Checkout : Saved
+        Checkout --> Controller : Selected PaymentMethod
+        Controller --> View : Render selected method and next action
+        View --> Customer : COD: submit order; online: open simulation
+      else Save fails
+        Quotations --> Checkout : Persistence failure
+        Checkout --> Controller : Selection not saved
+        Controller --> View : Display error; reload stored quotation state
+        View --> Customer : Retry selection if required
+      end
+    end
+  end
+end
+
+group Request 2 — Optional online payment simulation
+  note over Customer, Quote
+    Occurs only when the customer requests simulation.
+    COD requires no simulation.
+  end note
+  Customer -> View : Choose SUCCESS, FAILED or CANCELLED
+  View -> Controller : simulatePayment(request: PaymentSimulationRequest)
+  Controller -> Controller : Resolve customerId from authenticated customer session
+  Controller -> Checkout : simulatePayment(customerId, request)
+  Checkout -> Quotations : findById(request.quotationId)
+  Quotations --> Checkout : Optional<CheckoutQuotation>
+
+  alt Quotation missing, belongs to another customer or is not OPEN
+    Checkout --> Controller : Simulation refused
+    Controller --> View : Display access or quotation-state error
+    View --> Customer : Explain simulation is unavailable
+  else Owned OPEN quotation
+    Checkout -> Customers : findById(customerId)
+    Customers --> Checkout : Optional<Customer>
+    Checkout -> Checkout : Recheck customer eligibility, selected online method\nand valid requested SimulationOutcome
+
+    alt Customer unavailable, method absent/COD/not permitted or outcome invalid
+      Checkout --> Controller : Simulation validation error
+      Controller --> View : Display error; preserve stored quotation state
+      View --> Customer : Review payment selection
+    else Valid online simulation request
+      Checkout -> Quote : recordSimulation(request.outcome)
+      Checkout -> Quotations : save(quotation)
+
+      alt Save succeeds
+        Quotations --> Checkout : Saved
+        Checkout --> Controller : SimulationOutcome
+        Controller --> View : Render recorded simulation result
+        View --> Customer : SUCCESS: submit order; FAILED/CANCELLED: retry\nor change payment method
+      else Save fails
+        Quotations --> Checkout : Persistence failure
+        Checkout --> Controller : Simulation result not saved
+        Controller --> View : Display error; reload stored quotation state
+        View --> Customer : Retry simulation if required
+      end
+    end
+  end
+end
+
+legend bottom
+  Assigned owner: Nguyễn Trung Hậu — 523K0038
+  AI-assisted design draft for team review.
+
+  Local customer methods: COD, MOMO and VIETQR.
+  Tourist customer methods: COD, VISA and MASTERCARD.
+  Outcomes: SUCCESS, FAILED and CANCELLED.
+  All online payments are simulated; no real credentials are collected.
+
+  No Order or Payment record is created by these requests.
+  SUCCESS records an outcome on the quotation, not an accepted payment.
+  Final acceptance creates the appropriate Payment with the Order.
+  Online acceptance requires a stored SUCCESS for the selected method.
+  COD acceptance creates a PENDING payment.
+
+  Each update checks ownership and OPEN status and saves atomically.
+  Serialize conflicting quotation updates so accepted quotations cannot change.
+  Storage failure leaves the persisted quotation unchanged.
+  Unauthenticated requests receive a sign-in redirect or access error.
+  Repository failures are returned as request errors.
+  Self-messages describe internal work, not new public methods.
+endlegend
+@enduml
