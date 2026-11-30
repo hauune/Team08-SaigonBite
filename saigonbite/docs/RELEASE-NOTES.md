@@ -10,4 +10,4 @@ Prepared 30 November 2026. A local version number is not proof of a published Gi
 - Added HTTP-to-database acceptance coverage across all six selected use cases and a rollback test with an injected save failure.
 - Updated implementation mapping and final implementation diagrams.
 
-The GitHub repository, remote tag and release are pending authenticated publication. Individual team commits, signatures, lecturer feedback and eLearning submission are not inferred from this AI-assisted work.
+Repository: https://github.com/hauune/Team08-SaigonBite. Release target: v0.2.0. Publication is verified separately from the local build. Individual team commits, signatures, lecturer feedback and eLearning submission are not inferred from this AI-assisted work.

@@ -34,6 +34,6 @@ Implementation and preparation are AI-assisted. Assigned ownership is not a clai
 
 ## Release and submission status
 
-Local version: 0.2.0. Remote GitHub repository/tag/release require authenticated publication. eLearning submission will be performed by the student. No remote publication or official submission is claimed by a local file.
+Local version: 0.2.0. Repository: https://github.com/hauune/Team08-SaigonBite. Release: https://github.com/hauune/Team08-SaigonBite/releases/tag/v0.2.0. eLearning submission will be performed by the student. Verify the remote release page for publication status. A local file does not establish official submission.
 
 The final report and presentation must reflect the current implementation and documented limits. Registration, saved addresses, complaint/partial refunds and additional administrative maintenance are outside the executable prototype.

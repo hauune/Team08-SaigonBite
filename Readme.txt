@@ -6,7 +6,8 @@ Current implementation: saigonbite/docs/IMPLEMENTATION.md.
 Verified results: saigonbite/docs/evidence/RESULTS.md.
 Current diagrams: saigonbite/docs/models/.
 
-GitHub tagged release: pending authenticated publication.
+GitHub repository: https://github.com/hauune/Team08-SaigonBite
+GitHub tagged release: https://github.com/hauune/Team08-SaigonBite/releases/tag/v0.2.0
 UI design/Figma: no public design link supplied.
 Final video/transcript: not yet recorded.
 eLearning: student will submit personally.

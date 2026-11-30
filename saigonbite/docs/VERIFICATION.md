@@ -53,5 +53,5 @@ Added kitchen7 for District 7 on fresh and existing databases. Package build pas
 
 Extracted individual MVC controllers, application services, domain records and SQLite repository interfaces/adapters. The original normal database was not reset. Built version 0.2.0 with 16 tests passing, no failures/errors/skips. Added one full six-use-case MVC scenario and an injected save-failure rollback test. Current architecture/mapping is documented in IMPLEMENTATION.md and docs/models. Historical entries above describe earlier builds.
 
-Remote GitHub publication is pending authentication. No eLearning upload is performed; the student will handle official submission.
+Remote repository: https://github.com/hauune/Team08-SaigonBite. Release page: https://github.com/hauune/Team08-SaigonBite/releases/tag/v0.2.0. No eLearning upload is performed; the student will handle official submission.
 Version 0.2.0 packaged smoke check: server started on port 18080 with a separate SQLite database. Eight real logins, independent sessions, District 7 label, public logo and unauthenticated redirect all passed. Temporary review server was stopped.
